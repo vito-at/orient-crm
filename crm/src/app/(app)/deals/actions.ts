@@ -90,7 +90,7 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
     const service = input.service && SERVICE_TYPES.includes(input.service) ? input.service : null;
     // тип услуги лида берём из продукта сделки, если он ещё не указан, — по нему считается прибыль по продуктам
     const serviceType = lead.serviceType ?? service;
-    // авиабилеты: себестоимость указывается сразу при закрытии сделки
+    // авиабилеты и страховки: себестоимость указывается сразу при закрытии сделки
     const withCost = managerEntersCost(service);
     // «Продано» по новому нераспределённому лиду: менеджер сначала должен иметь право его взять (в работе, в пределах лимита).
     // Проверяем до записи сделки — иначе сделка сохранялась, смена статуса падала, и повторное нажатие давало дубль

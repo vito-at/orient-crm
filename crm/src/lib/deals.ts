@@ -8,9 +8,12 @@ export function dealClosesWithoutCost(serviceType: ServiceType | null): boolean 
   return serviceType === "VISA";
 }
 
-/** Себестоимость авиабилетов менеджер указывает сам при закрытии сделки — она известна сразу (цена билета у перевозчика) */
+/**
+ * Себестоимость авиабилетов и страховок менеджер указывает сам при закрытии сделки — она известна сразу
+ * (цена билета у перевозчика, цена полиса у страховой; страховки — решение владельца 13.12.2026)
+ */
 export function managerEntersCost(service: ServiceType | null | undefined): boolean {
-  return service === "FLIGHTS";
+  return service === "FLIGHTS" || service === "INSURANCE";
 }
 
 /**

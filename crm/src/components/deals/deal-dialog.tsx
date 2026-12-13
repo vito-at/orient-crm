@@ -59,7 +59,7 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
   // менеджер указывает только сумму продажи — себестоимость вносит администратор
   const isAdmin = useIsAdmin();
   // при закрытии сделки себестоимость не вводится — её указывает администратор потом («Ждут себестоимость»); правит только он
-  // авиабилеты — себестоимость сразу указывает и менеджер (новая сделка)
+  // авиабилеты и страховки — себестоимость сразу указывает и менеджер (новая сделка)
   const flightCost = !deal && managerEntersCost(product.service || null);
   const showCost = (isAdmin && !!deal) || flightCost;
   const ctx = useRates();

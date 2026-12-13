@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeProduct, dealClosesWithoutCost, joinDetails, splitProduct, visaLeadPatch } from "@/lib/deals";
+import { composeProduct, dealClosesWithoutCost, managerEntersCost, joinDetails, splitProduct, visaLeadPatch } from "@/lib/deals";
 
 describe("сделка без ожидания себестоимости", () => {
   it("визовая поддержка закрывается сразу", () => {
@@ -32,5 +32,16 @@ describe("сделка из данных лида", () => {
     expect(visaLeadPatch({ destination: null, visaApplications: null }, { destination: "Таиланд", visaApplications: 3 })).toEqual({ destination: "Таиланд", visaApplications: 3 });
     expect(visaLeadPatch({ destination: "Вьетнам", visaApplications: 2 }, { destination: "Таиланд", visaApplications: 3 })).toEqual({});
     expect(visaLeadPatch({ destination: null, visaApplications: null }, { destination: " ", visaApplications: 0 })).toEqual({});
+  });
+});
+
+describe("managerEntersCost", () => {
+  it("себестоимость сразу указывает менеджер: авиабилеты и страховки", () => {
+    expect(managerEntersCost("FLIGHTS")).toBe(true);
+    expect(managerEntersCost("INSURANCE")).toBe(true);
+    expect(managerEntersCost("TOUR")).toBe(false);
+    expect(managerEntersCost("VISA")).toBe(false);
+    expect(managerEntersCost("OTHER")).toBe(false);
+    expect(managerEntersCost(null)).toBe(false);
   });
 });
