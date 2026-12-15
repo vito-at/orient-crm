@@ -1,8 +1,10 @@
 name: CRM Deploy
 
 # Автообновление сервера после мерджа в рабочую ветку — только когда для этого коммита прошли тесты (CRM CI).
-# На сервере ключ разрешает только запуск ~/orient-deploy.sh (git pull + docker compose up --build),
-# поэтому из GitHub нельзя выполнить на сервере ничего другого.
+# На сервере ключ разрешает только запуск ~/orient-deploy.sh (git pull + crm/scripts/deploy.sh), поэтому из GitHub
+# нельзя выполнить на сервере ничего другого. Серверу передаётся проверенный коммит: он скачивает готовый образ
+# ghcr.io/vito-at/orient-crm:КОММИТ (собран в CRM CI), а одноразовый токен этого запуска (только чтение пакетов)
+# служит паролем реестра и на сервере не сохраняется.
 # Секреты репозитория: DEPLOY_HOST (IP сервера), DEPLOY_SSH_KEY (закрытый ключ github_deploy) и
 # DEPLOY_HOST_KEY (открытый ключ сервера — строка из /etc/ssh/ssh_host_ed25519_key.pub): с ним GitHub
 # подключается только к нашему серверу, а не к тому, кто подменил его адрес.
@@ -16,6 +18,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  packages: read
 
 # одно обновление за раз; новое ждёт, пока закончится предыдущее
 concurrency:
@@ -66,9 +70,31 @@ jobs:
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
 
-      - name: Обновление (git pull + docker compose up --build)
+      # коммит, для которого CRM CI собрал образ: при ручном запуске — последний зелёный пуш в рабочую ветку
+      - name: Какой образ ставить
+        id: image
         if: steps.cfg.outputs.ready == 'true' && steps.fresh.outputs.go == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          sha=$TESTED
+          if [ -z "$sha" ]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/crm-ci.yml/runs?branch=claude/determined-ritchie-kij49y&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+          fi
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Не найден коммит с зелёным CRM CI"
+            exit 1
+          fi
+          echo "Образ ghcr.io/vito-at/orient-crm:$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Обновление (git pull + готовый образ из GitHub)
+        if: steps.cfg.outputs.ready == 'true' && steps.fresh.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.image.outputs.sha }}
+          TOKEN: ${{ github.token }}
           HOST: ${{ secrets.DEPLOY_HOST }}
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
@@ -81,7 +107,7 @@ jobs:
             echo "::warning::Секрет DEPLOY_HOST_KEY не задан — ключ сервера не проверяется (см. crm/README.md, «Автообновление после мерджа»)"
             ssh-keyscan -t ed25519 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
           fi
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "root@$HOST"
+          printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "root@$HOST" "$SHA"
 
       - name: Проверка, что CRM отвечает
         if: steps.cfg.outputs.ready == 'true' && steps.fresh.outputs.go == 'true'

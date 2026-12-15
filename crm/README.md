@@ -424,23 +424,22 @@ docker compose exec -T db pg_restore -U crm -d crm --clean --if-exists --single-
 docker compose --profile https up -d
 ```
 
-Обновление вручную:
+Обновление вручную (сервер сам собирает образ — запасной путь, если GitHub недоступен; обычно обновление идёт само, см. ниже):
 
 ```bash
 git pull
-bash scripts/backup.sh --before-update
-docker compose --profile https up -d --build   # миграции применятся автоматически, воркер запустится после них
+bash scripts/deploy.sh   # копия базы, сборка, перезапуск; миграции применятся автоматически, воркер запустится после них
 ```
 
 ### Автообновление после мерджа
 
-Workflow `.github/workflows/crm-deploy.yml` запускается, когда для пуша в рабочую ветку (`claude/determined-ritchie-kij49y`) прошли проверки CRM CI: тесты, сборка и миграции на чистой базе. Если проверки не прошли, сервер не обновляется. Workflow подключается к серверу по SSH и запускает `~/orient-deploy.sh` (копия базы, `git pull` и `docker compose --profile https up -d --build`), затем проверяет, что `https://crm.orienttravel.uz/login` отвечает. Его можно запустить и вручную: **Actions → CRM Deploy → Run workflow**.
+Образ CRM собирается в GitHub, а не на сервере. CRM CI после пуша в рабочую ветку (`claude/determined-ritchie-kij49y`) собирает образ, проверяет, что он запускается, и публикует его в GitHub Container Registry как `ghcr.io/vito-at/orient-crm:КОММИТ`. Когда для пуша прошли все проверки CRM CI (тесты, сборка, миграции на чистой базе), запускается workflow `.github/workflows/crm-deploy.yml`. Если проверки не прошли, сервер не обновляется. Workflow подключается к серверу по SSH и запускает `~/orient-deploy.sh` с проверенным коммитом: `git pull`, затем `crm/scripts/deploy.sh КОММИТ` скачивает готовый образ, делает копию базы и перезапускает CRM. Паролем реестра служит одноразовый токен запуска workflow (только чтение пакетов): он приходит на сервер через SSH и не сохраняется, поэтому образ скачивается и когда репозиторий закрыт. Потом workflow проверяет, что `https://crm.orienttravel.uz/login` отвечает. Его можно запустить и вручную: **Actions → CRM Deploy → Run workflow** (ставится образ последнего зелёного пуша).
 
 Настройка выполняется один раз. На сервере:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/github_deploy -C github-deploy
-printf '#!/bin/sh\nset -e\ncd ~/orient\ngit pull --ff-only\ncd crm\nbash scripts/backup.sh --before-update\ndocker compose --profile https up -d --build\ndocker image prune -f\n' > ~/orient-deploy.sh && chmod +x ~/orient-deploy.sh
+printf '#!/bin/sh\nset -e\ncd ~/orient\ngit pull --ff-only </dev/null\nexec bash crm/scripts/deploy.sh "$SSH_ORIGINAL_COMMAND"\n' > ~/orient-deploy.sh && chmod +x ~/orient-deploy.sh
 echo "command=\"$HOME/orient-deploy.sh\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty $(cat ~/.ssh/github_deploy.pub)" >> ~/.ssh/authorized_keys
 cat /etc/ssh/ssh_host_ed25519_key.pub
 ```
