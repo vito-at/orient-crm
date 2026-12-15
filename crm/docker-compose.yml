@@ -17,7 +17,11 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
 
+  # app и worker работают на одном образе orient-crm. На сервере его не собирают: scripts/deploy.sh скачивает
+  # готовый образ из GitHub (ghcr.io/vito-at/orient-crm, собирает CRM CI) и называет его orient-crm.
+  # Локально (и без коммита в deploy.sh) образ собирается из этой папки: docker compose up --build
   app:
+    image: orient-crm
     build: .
     restart: unless-stopped
     env_file: .env
@@ -30,7 +34,8 @@ services:
       - "127.0.0.1:3000:3000"
 
   worker:
-    build: .
+    image: orient-crm   # тот же образ, что у app (собирается вместе с app)
+    pull_policy: never
     restart: unless-stopped
     env_file: .env
     environment:

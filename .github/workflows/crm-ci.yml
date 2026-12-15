@@ -84,10 +84,18 @@ jobs:
       - name: Production-сборка
         run: npm run build
 
+  # Образ, который запустит сервер: собирается и проверяется здесь, а после пуша в рабочую ветку уходит в
+  # GitHub Container Registry как ghcr.io/vito-at/orient-crm:КОММИТ. CRM Deploy передаёт серверу этот коммит,
+  # и сервер только скачивает образ (crm/scripts/deploy.sh), а не собирает его сам.
   docker:
     name: Сборка Docker-образа
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/vito-at/orient-crm
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -102,6 +110,8 @@ jobs:
           push: false
           load: true
           tags: orient-crm:ci
+          # связь пакета с репозиторием: доступ к образу — как к репозиторию (и когда он станет закрытым)
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Образ запускается и отдаёт страницу входа
@@ -119,6 +129,15 @@ jobs:
           docker exec app npm run db:seed
           docker run --rm --network crm-ci -e DATABASE_URL="postgresql://crm:crm@db:5432/crm?schema=public" orient-crm:ci \
             sh -c 'timeout 15 npm run worker; test $? -eq 124'
+      # только пуш в рабочую ветку: образы из PR на сервер не попадают
+      - name: Публикация образа в GitHub Container Registry
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag orient-crm:ci "$IMAGE:$GITHUB_SHA"
+          docker push -q "$IMAGE:$GITHUB_SHA"
       - name: Логи при ошибке
         if: failure()
         run: docker logs app || true
