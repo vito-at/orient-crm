@@ -34,8 +34,6 @@ if [ -n "$SHA" ]; then
   bash scripts/backup.sh --before-update
   docker tag "$REPO_IMAGE:$SHA" "$LOCAL_IMAGE"
   docker image rm "$REPO_IMAGE:$SHA" >/dev/null   # сам образ остаётся под именем orient-crm
-  # сайт проверки по QR собирается из своего репозитория, как и раньше (маленький, из кэша)
-  docker compose --profile https build -q qr-code-app
   docker compose --profile https up -d --no-build
 else
   bash scripts/backup.sh --before-update
