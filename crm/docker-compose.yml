@@ -47,25 +47,6 @@ services:
       app:
         condition: service_started
 
-  # Сайт проверки документов по QR-коду для Ипотека-банка — отдельный проект vito-at/qr-code-creator.
-  # Образ собирается прямо из его репозитория (ветка main); Caddy ниже отдаёт его по домену VERIFY_DOMAIN.
-  # Запускается только на сервере (вместе с Caddy, профиль https). Данные — в томе qrdata.
-  # Своя сеть qr: из этого контейнера не видны база, приложение и воркер CRM, только Caddy.
-  qr-code-app:
-    build: https://github.com/vito-at/qr-code-creator.git#main
-    restart: unless-stopped
-    profiles: ["https"]
-    networks:
-      qr: {}
-    environment:
-      BASE_URL: https://${VERIFY_DOMAIN:-hujjat-ipotekabank.uz}
-      ADMIN_PATH: boshqaruv
-      # хэш начального пароля (scrypt; «$$» — экранированный «$»). Пароль меняется в админке сайта
-      ADMIN_PASSWORD_HASH: "scrypt$$16384$$8$$1$$3-YO-3m32dIXxV8bgNYlaA$$exYuS7HE8IkI16koFKMa3GnU7gjsBiMZa-21YWOxHqs"
-      TZ: Asia/Tashkent
-    volumes:
-      - qrdata:/data
-
   # HTTPS-прокси: docker compose --profile https up -d
   caddy:
     image: caddy:2-alpine
@@ -74,7 +55,6 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?Укажите DOMAIN в .env}
       LINKS_DOMAIN: ${LINKS_DOMAIN:-link.orienttravel.uz}
-      VERIFY_DOMAIN: ${VERIFY_DOMAIN:-hujjat-ipotekabank.uz}   # сайт проверки документов (отдельный проект qr-code-creator)
     ports:
       - "80:80"
       - "443:443"
@@ -84,17 +64,10 @@ services:
       - ../links:/srv/links:ro   # страница-визитка (после git pull обновляется сама)
       - caddy_data:/data
       - caddy_config:/config
-    networks:
-      default: {}
-      qr: {}
     depends_on:
       - app
 
-networks:
-  qr: {}
-
 volumes:
   pgdata:
-  qrdata:
   caddy_data:
   caddy_config:
