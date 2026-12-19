@@ -464,6 +464,7 @@ export const uz: Messages = {
     expenseCategory: "Xarajat moddasini kiriting",
     expenseDate: "Xarajat sanasini kiriting",
     flightCost: "Tannarxni kiriting",
+    insuranceCost: "Sug‘urta tannarxini noldan katta kiriting — menejer foizi foydadan hisoblanadi",
     visaPackage: "Xizmat turini tanlang: «to‘liq xizmat» yoki «faqat to‘lov»",
     flightPoolPct: "Aviachiptalar foizi — 0 dan 100 gacha",
     igApi: "Meta: {error}",

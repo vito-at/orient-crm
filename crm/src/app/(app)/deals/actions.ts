@@ -114,6 +114,8 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
       if (blocked) throw new ValidationError(blocked);
     }
     if (withCost && !String(input.cost ?? "").trim()) throw new ValidationError("err.flightCost");
+    // страховка: с 21.12.2026 процент менеджера — от прибыли, себестоимость «0» дала бы процент со всей продажи
+    if (service === "INSURANCE" && parseAmount(input.cost) <= 0) throw new ValidationError("err.insuranceCost");
     // тип услуги самой сделки (продукт), а не лида: тур, проданный визовому клиенту, ждёт себестоимость, как любой тур
     const dealService = service ?? serviceType;
     const costConfirmed = withCost || dealClosesWithoutCost(dealService);
@@ -191,8 +193,8 @@ export async function updateDealAction(dealId: string, input: DealInput) {
           leadId: deal.leadId,
           userId: user.id,
           field: "deal",
-          oldValue: dealText({ ...deal, amount: Number(deal.amount), cost: Number(deal.cost) }),
-          newValue: dealText(d),
+          oldValue: dealText({ ...deal, amount: Number(deal.amount), cost: Number(deal.cost) }) + (deal.visaPaymentOnly !== visaPaymentOnly ? ` (${packageText(deal.visaPaymentOnly)})` : ""),
+          newValue: dealText(d) + (deal.visaPaymentOnly !== visaPaymentOnly ? ` (${packageText(visaPaymentOnly)})` : ""),
         },
       }),
     ]);

@@ -57,7 +57,9 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
   const quantityValue = quantity || (visaMode && applications ? applications : "1");
   const prefilled = !deal && !!lead && (!!lead.serviceType || !!lead.destination);
   // тайская виза: «под ключ» или «только оплата» (3% менеджеру) — новая сделка выбирает обязательно, администратор может исправить
-  const thaiVisa = product.service === "VISA" && (visaMode ? country === "Таиланд" : isThaiVisaProduct(product.details));
+  // как на сервере — по готовому названию продукта (страна из списка или вписанная вручную, подробности)
+  const visaDestination = country === OTHER_COUNTRY ? otherCountry.trim() : country;
+  const thaiVisa = product.service === "VISA" && isThaiVisaProduct(visaMode ? joinDetails([visaDestination, product.details]) : product.details);
   const [paymentOnly, setPaymentOnly] = useState<"" | "full" | "payment">(deal ? (deal.visaPaymentOnly ? "payment" : "full") : "");
   // менеджер указывает только сумму продажи — себестоимость вносит администратор
   const isAdmin = useIsAdmin();
@@ -95,7 +97,7 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
       if (!product.service) return void toast.error(t("deal.productChoose"));
       let input: DealInput = { ...form, product: composeProduct(labels[product.service], product.details), service: product.service };
       if (visaMode) {
-        const destination = country === OTHER_COUNTRY ? otherCountry.trim() : country;
+        const destination = visaDestination;
         const known = VISA_COUNTRIES.find((c) => c.ru === destination);
         const n = Number(applications) || null;
         const details = joinDetails([known ? (known[locale] ?? known.ru) : destination, n ? t("deal.applicationsShort", { n }) : null, product.details.trim() || null]);

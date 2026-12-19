@@ -464,6 +464,7 @@ export const en: Messages = {
     expenseCategory: "Enter the expense category",
     expenseDate: "Enter the expense date",
     flightCost: "Enter the cost",
+    insuranceCost: "Enter an insurance cost above zero — the manager’s commission is calculated from the profit",
     visaPackage: "Choose the service type: “full service” or “payment only”",
     flightPoolPct: "Flights percent must be 0 to 100",
     igApi: "Meta: {error}",
