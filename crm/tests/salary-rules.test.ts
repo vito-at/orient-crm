@@ -1,11 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { COMMON_RULES, bonusForDeal, calcPayout, dealCountry, ruleForDeal, type SalaryRuleView } from "@/lib/salary";
+import { COMMON_RULES, bonusForDeal, calcPayout, dealCountry, dealRule, ruleForDeal, type SalaryRuleView } from "@/lib/salary";
+import { isThaiVisaProduct } from "@/lib/constants";
 
 const thai: SalaryRuleView = { id: "r1", serviceType: "VISA", country: "Таиланд", pct: 9, from: "REVENUE", fromDate: "2026-10-25" };
 // 25.10 по Ташкенту начинается 24.10 в 19:00 UTC
 const at = (iso: string) => new Date(iso);
 
 describe("особые проценты", () => {
+  it("страховка с 21.12.2026 — 15% от прибыли; до этого 10% от суммы продажи", () => {
+    const ins = (iso: string) => ({ serviceType: "INSURANCE" as const, product: "Страховка", paidAt: at(iso) });
+    // 21.12 по Ташкенту начинается 20.12 в 19:00 UTC
+    expect(dealRule(ins("2026-12-20T18:30:00Z"), [])).toMatchObject({ pct: 10, from: "REVENUE" });
+    expect(dealRule(ins("2026-12-20T19:30:00Z"), [])).toMatchObject({ pct: 15, from: "PROFIT" });
+    // своё правило менеджера, начавшееся раньше, заменяется новым общим; начавшееся позже — важнее
+    const own = (fromDate: string): SalaryRuleView => ({ id: "o", serviceType: "INSURANCE", country: null, pct: 12, from: "REVENUE", fromDate });
+    expect(dealRule(ins("2026-12-10T08:00:00Z"), [own("2026-11-01")])).toMatchObject({ pct: 12 });
+    expect(dealRule(ins("2026-12-25T08:00:00Z"), [own("2026-11-01")])).toMatchObject({ pct: 15, from: "PROFIT" });
+    expect(dealRule(ins("2027-01-05T08:00:00Z"), [own("2027-01-01")])).toMatchObject({ pct: 12 });
+    expect(dealRule(ins("2026-12-25T08:00:00Z"), [own("2026-12-21")])).toMatchObject({ id: "o" });
+  });
+
+  it("тайская виза «только оплата» — 3% от суммы продажи вместо любого процента; «под ключ» — как раньше", () => {
+    const visa = { serviceType: "VISA" as const, product: "Виза: Таиланд, 2 заявл.", paidAt: at("2026-12-19T08:00:00Z") };
+    expect(dealRule({ ...visa, visaPaymentOnly: true }, [thai])).toMatchObject({ pct: 3, from: "REVENUE" });
+    expect(dealRule({ ...visa, visaPaymentOnly: false }, [thai])).toMatchObject({ id: "r1", pct: 9 });
+    expect(dealRule({ ...visa, visaPaymentOnly: false }, [])).toBeNull();
+    expect(dealRule({ ...visa, serviceType: "TOUR", visaPaymentOnly: true }, [])).toBeNull();
+    expect(isThaiVisaProduct("Viza ko‘magi: Tailand, 1 ariza")).toBe(true);
+    expect(isThaiVisaProduct("Виза: Вьетнам")).toBe(false);
+  });
+
   it("страховка — 10% от суммы продажи всем менеджерам; свой особый процент менеджера важнее", () => {
     const deal = { serviceType: "INSURANCE" as const, product: "Страховка: Турция", paidAt: at("2026-11-07T08:00:00Z") };
     expect(ruleForDeal(deal, COMMON_RULES)).toMatchObject({ pct: 10, from: "REVENUE" });

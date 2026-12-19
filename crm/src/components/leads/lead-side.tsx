@@ -72,6 +72,8 @@ export interface DealItem {
   paidAt: string;
   manager: string | null;
   costConfirmed: boolean;
+  /** тайская виза «только оплата» */
+  visaPaymentOnly: boolean;
 }
 
 export function DealsPanel({ leadId, deals, rate, canManage, lead }: { leadId: string; deals: DealItem[]; rate: number; canManage: boolean; lead?: LeadPrefill | null }) {
@@ -87,6 +89,7 @@ export function DealsPanel({ leadId, deals, rate, canManage, lead }: { leadId: s
             <div className="flex items-start gap-2">
               <div className="flex-1 font-medium">
                 {d.product}
+                {d.visaPaymentOnly && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-normal text-amber-700">{t("deal.visaPaymentOnlyBadge")}</span>}
                 {d.quantity > 1 && <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground tabular-nums">× {d.quantity}</span>}
               </div>
               {canManage && (
@@ -149,7 +152,7 @@ export function DealsPanel({ leadId, deals, rate, canManage, lead }: { leadId: s
           deal={
             editing === "new"
               ? undefined
-              : { id: editing.id, amount: String(editing.amount), cost: String(editing.cost), currency: editing.currency, costCurrency: editing.costCurrency, paidAt: toInputDate(editing.paidAt), product: editing.product, quantity: editing.quantity }
+              : { id: editing.id, amount: String(editing.amount), cost: String(editing.cost), currency: editing.currency, costCurrency: editing.costCurrency, paidAt: toInputDate(editing.paidAt), product: editing.product, quantity: editing.quantity, visaPaymentOnly: editing.visaPaymentOnly }
           }
         />
       )}
