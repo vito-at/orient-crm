@@ -8,7 +8,7 @@ import { runAction } from "@/lib/actions";
 import { formatMoney, formatNumber, parseInputDate } from "@/lib/format";
 import { requireUser, AccessError } from "@/lib/session";
 import { changeStatus, ValidationError } from "@/lib/leads/service";
-import { SERVICE_TYPES } from "@/lib/constants";
+import { isThaiVisaProduct, SERVICE_TYPES } from "@/lib/constants";
 import { autoVisaCostUsd, currencyMismatch, dealClosesWithoutCost, managerEntersCost, visaLeadPatch } from "@/lib/deals";
 import { getSettings } from "@/lib/refs";
 import { takeBlocked } from "@/lib/leads/distribution";
@@ -31,7 +31,21 @@ export interface DealInput {
   visaApplications?: number | null;
   /** количество продаж в сделке; учитывается только от администратора */
   quantity?: string | number;
+  /** виза в Таиланд: true — «только оплата» (3% менеджеру), false — «под ключ»; для новой тайской визы обязательно */
+  visaPaymentOnly?: boolean;
 }
+
+/** «Только оплата» сохраняется только у визы в Таиланд; у тайской визы выбор обязателен (required), у остальных — false */
+function paymentOnlyFor(service: ServiceType | null, product: string, value: boolean | undefined, required: boolean): boolean {
+  if (service !== "VISA" || !isThaiVisaProduct(product)) return false;
+  if (typeof value !== "boolean") {
+    if (required) throw new ValidationError("err.visaPackage");
+    return false;
+  }
+  return value;
+}
+
+const packageText = (paymentOnly: boolean) => (paymentOnly ? "только оплата" : "под ключ");
 
 const isCurrency = (c: unknown): c is Currency => c === "UZS" || c === "USD";
 
@@ -100,6 +114,8 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
       if (blocked) throw new ValidationError(blocked);
     }
     if (withCost && !String(input.cost ?? "").trim()) throw new ValidationError("err.flightCost");
+    // страховка: с 21.12.2026 процент менеджера — от прибыли, себестоимость «0» дала бы процент со всей продажи
+    if (service === "INSURANCE" && parseAmount(input.cost) <= 0) throw new ValidationError("err.insuranceCost");
     // тип услуги самой сделки (продукт), а не лида: тур, проданный визовому клиенту, ждёт себестоимость, как любой тур
     const dealService = service ?? serviceType;
     const costConfirmed = withCost || dealClosesWithoutCost(dealService);
@@ -110,6 +126,9 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
     // виза в Таиланд: себестоимость известна заранее — цена визы из настроек × число заявлений
     const visaCost = dealService === "VISA" ? autoVisaCostUsd(input.destination ?? lead.destination, d.quantity, toNum((await getSettings()).thaiVisaCostUsd)) : null;
     if (visaCost !== null) d = { ...d, cost: visaCost, costCurrency: "USD" };
+    // тайская виза: менеджер выбирает «под ключ» или «только оплата» — от этого зависит его процент
+    const visaPaymentOnly = paymentOnlyFor(dealService, d.product, input.visaPaymentOnly, true);
+    const thaiVisa = dealService === "VISA" && isThaiVisaProduct(d.product);
     await prisma.$transaction(async (tx) => {
       const deal = await tx.deal.create({
         data: {
@@ -117,6 +136,7 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
           // тип услуги сделки — от него зависит комиссия (авиабилеты — процент от прибыли на смену)
           serviceType: dealService,
           costConfirmed,
+          visaPaymentOnly,
           leadId,
           clientId: lead.clientId,
           managerId: lead.managerId ?? user.id,
@@ -129,17 +149,13 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
         ...(dealService === "VISA" ? visaLeadPatch(lead, input) : {}),
       };
       if (Object.keys(leadPatch).length) await tx.lead.update({ where: { id: leadId }, data: leadPatch });
+      const text = withCost || visaCost !== null
+        ? dealText(d)
+        : costConfirmed
+        ? `${d.product}: ${formatMoney(d.amount, d.currency)}, расходы на визы — в расходах компании`
+        : `${d.product}: ${formatMoney(d.amount, d.currency)}, себестоимость укажет администратор`;
       await tx.leadHistory.create({
-        data: {
-          leadId,
-          userId: user.id,
-          field: "deal",
-          newValue: withCost || visaCost !== null
-            ? dealText(d)
-            : costConfirmed
-            ? `${d.product}: ${formatMoney(d.amount, d.currency)}, расходы на визы — в расходах компании`
-            : `${d.product}: ${formatMoney(d.amount, d.currency)}, себестоимость укажет администратор`,
-        },
+        data: { leadId, userId: user.id, field: "deal", newValue: thaiVisa ? `${text} (${packageText(visaPaymentOnly)})` : text },
       });
       return deal;
     });
@@ -168,15 +184,17 @@ export async function updateDealAction(dealId: string, input: DealInput) {
     const d = parseDeal(input);
     // исправили продукт (например, «Тур» → «Авиабилеты») — меняется и тип услуги сделки: по нему считается зарплата
     const service = input.service && SERVICE_TYPES.includes(input.service) ? input.service : undefined;
+    // «под ключ / только оплата»: не передано — остаётся как было (если сделка всё ещё тайская виза)
+    const visaPaymentOnly = paymentOnlyFor(service ?? deal.serviceType, d.product, input.visaPaymentOnly ?? deal.visaPaymentOnly, false);
     await prisma.$transaction([
-      prisma.deal.update({ where: { id: dealId }, data: { ...d, ...(service ? { serviceType: service } : {}), costConfirmed: true } }),
+      prisma.deal.update({ where: { id: dealId }, data: { ...d, ...(service ? { serviceType: service } : {}), visaPaymentOnly, costConfirmed: true } }),
       prisma.leadHistory.create({
         data: {
           leadId: deal.leadId,
           userId: user.id,
           field: "deal",
-          oldValue: dealText({ ...deal, amount: Number(deal.amount), cost: Number(deal.cost) }),
-          newValue: dealText(d),
+          oldValue: dealText({ ...deal, amount: Number(deal.amount), cost: Number(deal.cost) }) + (deal.visaPaymentOnly !== visaPaymentOnly ? ` (${packageText(deal.visaPaymentOnly)})` : ""),
+          newValue: dealText(d) + (deal.visaPaymentOnly !== visaPaymentOnly ? ` (${packageText(visaPaymentOnly)})` : ""),
         },
       }),
     ]);

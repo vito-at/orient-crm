@@ -218,6 +218,7 @@ export function FinanceLeads({ leads, currency, rate }: { leads: FinanceLead[]; 
             paidAt: toInputDate(new Date(editing.deal.paidAt)),
             product: editing.deal.product,
             quantity: editing.deal.quantity,
+            visaPaymentOnly: editing.deal.visaPaymentOnly,
           }}
         />
       )}

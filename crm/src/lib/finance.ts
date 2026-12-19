@@ -24,6 +24,8 @@ export interface FinanceDeal {
   serviceType: ServiceType | null;
   /** кто продал (менеджер сделки), а не текущий ответственный лида */
   manager: string | null;
+  /** тайская виза «только оплата» */
+  visaPaymentOnly: boolean;
 }
 
 export interface FinanceLead {
@@ -71,6 +73,7 @@ export function groupDealsByLead(
     costConfirmed?: boolean;
     /** тип услуги самой сделки; нет — берётся тип услуги лида */
     serviceType?: ServiceType | null;
+    visaPaymentOnly?: boolean;
     /** менеджер сделки (кто продал); не передан — текущий ответственный лида */
     manager?: { name: string } | null;
     lead: {
@@ -126,6 +129,7 @@ export function groupDealsByLead(
       costConfirmed: d.costConfirmed !== false,
       serviceType: d.serviceType ?? d.lead.serviceType ?? null,
       manager: seller,
+      visaPaymentOnly: d.visaPaymentOnly === true,
     });
     if (seller && !(row.manager ?? "").split(", ").includes(seller)) row.manager = row.manager ? `${row.manager}, ${seller}` : seller;
     if (d.costConfirmed === false) row.costPending = true;
@@ -215,6 +219,7 @@ export async function loadFinanceLeads(f: ReportFilters): Promise<FinanceLead[]>
       paidAt: true,
       costConfirmed: true,
       serviceType: true,
+      visaPaymentOnly: true,
       manager: { select: { name: true } },
       lead: {
         select: {

@@ -120,3 +120,18 @@ export function matchVisaCountry(value: string | null | undefined): string | nul
   if (!v) return null;
   return VISA_COUNTRIES.find((c) => c.ru.toLowerCase() === v || c.aliases.some((a) => a === v))?.ru ?? null;
 }
+
+/** Страна визы из названия продукта сделки («Виза: Таиланд, 2 заявл.», «Viza ko‘magi: Tailand») — русское название или null */
+export function dealCountry(product: string): string | null {
+  const p = product.toLowerCase();
+  const words = p.split(/[^\p{L}‘’']+/u).filter(Boolean);
+  const text = ` ${words.join(" ")} `;
+  for (const c of VISA_COUNTRIES) {
+    const names = [c.ru, c.uz, c.en, ...c.aliases].map((n) => n.toLowerCase().split(/[^\p{L}‘’']+/u).filter(Boolean).join(" "));
+    if (names.some((n) => n && text.includes(` ${n} `))) return c.ru;
+  }
+  return null;
+}
+
+/** Сделка — виза в Таиланд (по названию продукта на любом языке): для неё выбирают «под ключ» или «только оплата» */
+export const isThaiVisaProduct = (product: string) => dealCountry(product) === "Таиланд";

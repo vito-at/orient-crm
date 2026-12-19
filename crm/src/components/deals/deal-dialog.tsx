@@ -11,7 +11,7 @@ import { convertCost, convertRevenue, dealProfitInSale, parseAmount } from "@/li
 import { createDealAction, updateDealAction, type DealInput } from "@/app/(app)/deals/actions";
 import { useIsAdmin, useRates } from "@/components/layout/role-context";
 import type { ServiceType } from "@prisma/client";
-import { matchVisaCountry, SERVICE_TYPES, VISA_COUNTRIES } from "@/lib/constants";
+import { isThaiVisaProduct, matchVisaCountry, SERVICE_TYPES, VISA_COUNTRIES } from "@/lib/constants";
 import { serviceLabel } from "@/i18n/labels";
 import { composeProduct, currencyMismatch, joinDetails, managerEntersCost, splitProduct, type LeadPrefill } from "@/lib/deals";
 
@@ -56,6 +56,11 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
   const [quantity, setQuantity] = useState(deal?.quantity ? String(deal.quantity) : "");
   const quantityValue = quantity || (visaMode && applications ? applications : "1");
   const prefilled = !deal && !!lead && (!!lead.serviceType || !!lead.destination);
+  // тайская виза: «под ключ» или «только оплата» (3% менеджеру) — новая сделка выбирает обязательно, администратор может исправить
+  // как на сервере — по готовому названию продукта (страна из списка или вписанная вручную, подробности)
+  const visaDestination = country === OTHER_COUNTRY ? otherCountry.trim() : country;
+  const thaiVisa = product.service === "VISA" && isThaiVisaProduct(visaMode ? joinDetails([visaDestination, product.details]) : product.details);
+  const [paymentOnly, setPaymentOnly] = useState<"" | "full" | "payment">(deal ? (deal.visaPaymentOnly ? "payment" : "full") : "");
   // менеджер указывает только сумму продажи — себестоимость вносит администратор
   const isAdmin = useIsAdmin();
   // при закрытии сделки себестоимость не вводится — её указывает администратор потом («Ждут себестоимость»); правит только он
@@ -92,11 +97,15 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
       if (!product.service) return void toast.error(t("deal.productChoose"));
       let input: DealInput = { ...form, product: composeProduct(labels[product.service], product.details), service: product.service };
       if (visaMode) {
-        const destination = country === OTHER_COUNTRY ? otherCountry.trim() : country;
+        const destination = visaDestination;
         const known = VISA_COUNTRIES.find((c) => c.ru === destination);
         const n = Number(applications) || null;
         const details = joinDetails([known ? (known[locale] ?? known.ru) : destination, n ? t("deal.applicationsShort", { n }) : null, product.details.trim() || null]);
         input = { ...input, product: composeProduct(labels.VISA, details), destination: destination || null, visaApplications: n };
+      }
+      if (thaiVisa) {
+        if (!paymentOnly) return void toast.error(t("err.visaPackage"));
+        input = { ...input, visaPaymentOnly: paymentOnly === "payment" };
       }
       if (isAdmin) input = { ...input, quantity: quantityValue };
       const res = deal ? await updateDealAction(deal.id, input) : await createDealAction(leadId, input, wonStatusId);
@@ -151,6 +160,17 @@ export function DealDialog({ open, onOpenChange, leadId, wonStatusId, rate, deal
           ) : (
             <Field label={t("deal.details")}>
               <Input name="details" value={product.details} onChange={(e) => setProduct({ ...product, details: e.target.value })} placeholder={t("deal.productPh")} />
+            </Field>
+          )}
+          {thaiVisa && (
+            <Field label={t("deal.visaPackage")} hint={t("deal.visaPackageHint")} className="sm:col-span-2">
+              <NativeSelect name="visaPackage" value={paymentOnly} onChange={(e) => setPaymentOnly(e.target.value as "full" | "payment")} required>
+                <option value="" disabled>
+                  {t("deal.visaPackageChoose")}
+                </option>
+                <option value="full">{t("deal.visaPackageFull")}</option>
+                <option value="payment">{t("deal.visaPackagePaymentOnly")}</option>
+              </NativeSelect>
             </Field>
           )}
           {prefilled && <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">{t("deal.prefillHint")}</p>}

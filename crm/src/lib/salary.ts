@@ -13,6 +13,8 @@
  * Туры с 07.11.2026 (TOUR_POOL_FROM) — так же, как авиабилеты (решение владельца); долю с тура считаем, когда
  * администратор указал себестоимость, до этого — 0.
  * Остальные услуги — оклад + процент от продаж/прибыли, как выше; авиабилеты и туры в эту базу не входят.
+ * Страховки — всем 10% от суммы продажи, с 21.12.2026 — 15% от прибыли; тайская виза «только оплата» — 3% от суммы продажи
+ * (сделка помечается при закрытии; «под ключ» — как остальные визы). См. COMMON_RULES и VISA_PAYMENT_ONLY_RULE.
  * Период расчёта у каждого менеджера свой — по дню выплаты (User.payDay, см. payPeriod): выплата в конце месяца —
  * календарный месяц, выплата 20-го — с 21-го числа прошлого месяца по 20-е этого (зарплата за ноябрь — с 21.10 по 20.11).
  * Лиды, продажи и доля с авиабилетов считаются за этот период; план, условия и выплаты — по месяцу выплаты.
@@ -33,7 +35,9 @@ import { dealRevenue } from "@/lib/reports/calc";
 import { UZS_DEAL_MIN, USD_DEAL_MAX } from "@/lib/deals";
 import { toInputDate } from "@/lib/format";
 import { FLIGHT_MIN_ACTIVE_SEC } from "@/lib/shift";
-import { VISA_COUNTRIES } from "@/lib/constants";
+import { dealCountry } from "@/lib/constants";
+
+export { dealCountry };
 
 export interface MonthRange {
   ym: string;
@@ -174,18 +178,6 @@ export interface SalaryRuleView {
   fromDate: string;
 }
 
-/** Страна визы из названия продукта сделки («Виза: Таиланд, 2 заявл.», «Viza ko‘magi: Tailand») — русское название или null */
-export function dealCountry(product: string): string | null {
-  const p = product.toLowerCase();
-  const words = p.split(/[^\p{L}‘’']+/u).filter(Boolean);
-  const text = ` ${words.join(" ")} `;
-  for (const c of VISA_COUNTRIES) {
-    const names = [c.ru, c.uz, c.en, ...c.aliases].map((n) => n.toLowerCase().split(/[^\p{L}‘’']+/u).filter(Boolean).join(" "));
-    if (names.some((n) => n && text.includes(` ${n} `))) return c.ru;
-  }
-  return null;
-}
-
 /** Особый процент для сделки: правило той же услуги (и страны), действующее на день оплаты; из нескольких — самое позднее */
 export function ruleForDeal(deal: { serviceType: ServiceType | null; product: string; paidAt: Date }, rules: SalaryRuleView[]): SalaryRuleView | null {
   if (!deal.serviceType || !rules.length) return null;
@@ -224,8 +216,33 @@ export const TOUR_POOL_FROM = "2026-11-07";
 export const inProfitPool = (d: { serviceType: ServiceType | null; paidAt: Date }) =>
   d.serviceType === "FLIGHTS" || (d.serviceType === "TOUR" && toInputDate(d.paidAt) >= TOUR_POOL_FROM);
 
-/** Общие проценты для всех менеджеров вместо обычного: со страховок — 10% от суммы продажи (решение владельца 07.11.2026) */
-export const COMMON_RULES: SalaryRuleView[] = [{ id: "common-insurance", serviceType: "INSURANCE", country: null, pct: 10, from: "REVENUE", fromDate: "2000-01-01" }];
+/** С этого дня оплаты (по Ташкенту) со страховок — 15% от прибыли вместо 10% от суммы продажи (решение владельца 19.12.2026) */
+export const INSURANCE_PROFIT_FROM = "2026-12-21";
+
+/**
+ * Общие проценты для всех менеджеров вместо обычного: со страховок — 10% от суммы продажи (решение владельца 07.11.2026),
+ * с INSURANCE_PROFIT_FROM — 15% от прибыли (себестоимость страховки менеджер указывает сам при закрытии сделки).
+ */
+export const COMMON_RULES: SalaryRuleView[] = [
+  { id: "common-insurance", serviceType: "INSURANCE", country: null, pct: 10, from: "REVENUE", fromDate: "2000-01-01" },
+  { id: "common-insurance-profit", serviceType: "INSURANCE", country: null, pct: 15, from: "PROFIT", fromDate: INSURANCE_PROFIT_FROM },
+];
+
+/**
+ * Тайская виза «только оплата» (клиент сам заполнил анкеты, мы только оплачиваем визу) — 3% от суммы продажи всем
+ * менеджерам вместо обычного процента и особых правил (решение владельца 19.12.2026). «Под ключ» — как раньше.
+ */
+export const VISA_PAYMENT_ONLY_RULE: SalaryRuleView = { id: "common-visa-payment-only", serviceType: "VISA", country: null, pct: 3, from: "REVENUE", fromDate: "2000-01-01" };
+
+/**
+ * Особый процент сделки: «только оплата» визы — 3%; иначе из своих правил менеджера и общих (страховки) — начавшееся
+ * позже (свой — при равной дате). Так своё правило менеджера важнее общих 10% со страховок, но 15% от прибыли
+ * с 21.12.2026 заменяет и свои правила менеджера на страховки, начавшиеся раньше.
+ */
+export function dealRule(deal: { serviceType: ServiceType | null; product: string; paidAt: Date; visaPaymentOnly?: boolean }, rules: SalaryRuleView[]): SalaryRuleView | null {
+  if (deal.serviceType === "VISA" && deal.visaPaymentOnly) return VISA_PAYMENT_ONLY_RULE;
+  return ruleForDeal(deal, [...rules, ...COMMON_RULES]);
+}
 
 /** С этого дня (по Ташкенту) в деление авиабилетов входят только те, кто был «В работе» не меньше 4 часов */
 export const SHIFT_RULE_FROM = "2026-10-26";
@@ -352,6 +369,7 @@ export async function loadManagerMonths(range: MonthRange, managerId: string | n
     serviceType: true,
     costConfirmed: true,
     product: true,
+    visaPaymentOnly: true,
   } as const;
   const [leads, deals, poolDeals, shiftDays, payouts, bonusRows] = await Promise.all([
     prisma.lead.findMany({ where: { managerId: { in: ids }, createdAt: { gte: wide.from, lt: wide.to } }, select: { managerId: true, createdAt: true } }),
@@ -413,8 +431,8 @@ export async function loadManagerMonths(range: MonthRange, managerId: string | n
     const special = own
       .filter((d) => !inProfitPool(d))
       .map((d) => {
-        // свой особый процент менеджера важнее общего (страховка — 10% всем)
-        const rule = ruleForDeal(d, rules) ?? ruleForDeal(d, COMMON_RULES);
+        // «только оплата» визы — 3%; свой особый процент менеджера или общий (страховка — всем), см. dealRule
+        const rule = dealRule(d, rules);
         return { d, rule, bonus: rule ? null : bonusForDeal(d, bonuses) };
       });
     const other = special.filter((x) => !x.rule && !x.bonus).map((x) => x.d);
