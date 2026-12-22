@@ -47,7 +47,7 @@ export function SalaryBreakdown({ row, monthName, onClose }: { row: PlanRowView;
     if (l.kind === "BONUS") return l.unit ? `${l.quantity} × ${f.money(l.unit.amount, l.unit.currency)}` : "";
     if (l.base === null) return t("plans.bdNoCost");
     const base = `${f.money(l.base, cur)} ${l.kind === "FLIGHT" ? t("plans.bdProfit") : fromText(l.from)}`;
-    // одна продавшая (с 22.12.2026 у авиабилетов — всегда) — без «в работе в тот день: 1»
+    // одна продавшая (с 22.12.2026 у авиабилетов и туров — всегда) — без «в работе в тот день: 1»
     if (l.kind === "FLIGHT") return (l.team ?? 1) > 1 ? `${base} × ${formatNumber(l.pct ?? 0, 2)}% (${t("plans.bdTeam", { n: l.team ?? 1 })})` : `${base} × ${formatNumber(l.pct ?? 0, 2)}%`;
     return `${base} × ${formatNumber(l.pct ?? 0, 2)}%`;
   }

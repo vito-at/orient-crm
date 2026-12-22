@@ -106,7 +106,7 @@ describe("сетка календаря", () => {
   });
 });
 
-describe("авиабилеты с 22.12.2026 — весь процент продавшему", () => {
+describe("авиабилеты и туры с 22.12.2026 — весь процент продавшему", () => {
   it("без деления с работавшими в тот день, в том числе в последний рабочий день; убыток — 0", () => {
     const workers = new Map([["2026-12-22", new Set(["a", "b", "c"])]]);
     const s = flightShare({ sellerId: "a", day: "2026-12-22", profit: 1_000_000, solo: true }, workers, 30);
@@ -118,10 +118,12 @@ describe("авиабилеты с 22.12.2026 — весь процент про�
     expect(flightShare({ sellerId: "a", day: "2026-12-22", profit: 900, solo: false }, workers, 30).share).toBe(90);
   });
 
-  it("граница 22.12 по Ташкенту; туры по-прежнему делятся", () => {
+  it("граница 22.12 по Ташкенту; туры — так же", () => {
     // 22.12 по Ташкенту начинается 21.12 в 19:00 UTC
     expect(soloFlight({ serviceType: "FLIGHTS", paidAt: new Date("2026-12-21T18:30:00Z") })).toBe(false);
     expect(soloFlight({ serviceType: "FLIGHTS", paidAt: new Date("2026-12-21T19:30:00Z") })).toBe(true);
-    expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(false);
+    expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(true);
+    expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-21T08:00:00Z") })).toBe(false);
+    expect(soloFlight({ serviceType: "VISA", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(false);
   });
 });
