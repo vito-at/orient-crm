@@ -13,6 +13,7 @@ const st = vi.hoisted(() => ({
   leadQueries: 0,
   clientTables: 0,
   funnelTables: 0,
+  productTables: 0,
 }));
 
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => st.user }));
@@ -35,12 +36,19 @@ vi.mock("@/lib/reports/data", () => ({
   },
 }));
 vi.mock("@/lib/reports/visas", () => ({ visasTable: async () => ({ table: { title: "", columns: [], rows: [] } }) }));
+vi.mock("@/lib/reports/products", () => ({
+  productRevenueTable: async () => {
+    st.productTables++;
+    return { title: "Выручка менеджеров по продуктам", columns: [], rows: [] };
+  },
+}));
 vi.mock("@/lib/reports/tables", async (orig) => ({
   ...(await orig<typeof import("@/lib/reports/tables")>()),
   clientsTable: async () => {
     st.clientTables++;
     return { title: "Клиенты", columns: [], rows: [] };
   },
+  managersTable: async () => ({ table: { title: "Менеджеры", columns: [], rows: [] }, rows: [] }),
   funnelTable: async () => {
     st.funnelTables++;
     return { table: { title: "Воронка", columns: [], rows: [] } };
@@ -58,6 +66,7 @@ beforeEach(() => {
   st.leadQueries = 0;
   st.clientTables = 0;
   st.funnelTables = 0;
+  st.productTables = 0;
 });
 
 describe("выгрузка лидов", () => {
@@ -98,5 +107,14 @@ describe("выгрузка отчётов", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe(XLSX);
     expect(st.funnelTables).toBe(1);
+  });
+
+  it("выручку менеджеров по продуктам получает только администратор", async () => {
+    st.user = as("MANAGER");
+    expect((await get("managers")).status).toBe(200);
+    expect(st.productTables).toBe(0);
+    st.user = as("ADMIN");
+    expect((await get("managers")).status).toBe(200);
+    expect(st.productTables).toBe(1);
   });
 });

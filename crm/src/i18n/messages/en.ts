@@ -1448,6 +1448,11 @@ export const en: Messages = {
       responseMedian: "Response (median)",
       within15: "Answered in 15 min",
     },
+    productRevenue: {
+      note: "Sales amount of deals paid in the period, by the deal’s manager. Country rows break down visas and are not added to the total twice.",
+      product: "Product",
+      title: "Manager revenue by product",
+    },
     products: {
       cellEmpty: "No deals",
       chooseService: "Product…",

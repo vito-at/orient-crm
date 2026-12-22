@@ -5,6 +5,7 @@ import { readFilters } from "@/lib/reports/data";
 import { buildWorkbook } from "@/lib/reports/excel";
 import { AD_LEVELS, adsTable, clientsTable, dashboardTables, funnelTable, lossesTables, managersTable, tasksTable, plansTable, REPORT_TABS, servicesTables, type ReportTab, type Table } from "@/lib/reports/tables";
 import type { AdLevel } from "@/lib/reports/calc";
+import { productRevenueTable } from "@/lib/reports/products";
 import { visasTable } from "@/lib/reports/visas";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
       break;
     case "managers":
       tables = [(await managersTable(f)).table];
+      // выручка менеджеров по продуктам — только администратору, как и на экране
+      if (user.role === "ADMIN") tables.push(await productRevenueTable(f));
       break;
     case "services": {
       const t = await servicesTables(f);

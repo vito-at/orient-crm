@@ -1448,6 +1448,11 @@ export const uz: Messages = {
       responseMedian: "Javob (mediana)",
       within15: "15 daqiqada javob",
     },
+    productRevenue: {
+      note: "Davrda to‘langan bitimlar bo‘yicha sotuv summasi, bitim menejeri bo‘yicha. Davlatlar qatorlari vizalarni batafsil ko‘rsatadi va «Jami»ga ikkinchi marta qo‘shilmaydi.",
+      product: "Mahsulot",
+      title: "Menejerlar tushumi mahsulotlar bo‘yicha",
+    },
     products: {
       cellEmpty: "Bitimlar yo‘q",
       chooseService: "Mahsulot…",
