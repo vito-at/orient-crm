@@ -246,14 +246,18 @@ export const COMMON_RULES: SalaryRuleView[] = [
 export const VISA_PAYMENT_ONLY_RULE: SalaryRuleView = { id: "common-visa-payment-only", serviceType: "VISA", country: null, pct: 3, from: "REVENUE", fromDate: "2000-01-01" };
 
 /**
- * Особый процент сделки: «только оплата» визы — 3%; иначе из своих правил менеджера и общих (страховки) — начавшееся
- * позже (свой — при равной дате). Так своё правило менеджера важнее общих 10% со страховок, но 15% от прибыли
- * с 21.12.2026 заменяет и свои правила менеджера на страховки, начавшиеся раньше.
+ * Особый процент сделки: «только оплата» визы — 3%; иначе из своих правил менеджера (только продажи до
+ * PERSONAL_RULES_UNTIL) и общих (страховки) — начавшееся позже (свой — при равной дате).
  */
 export function dealRule(deal: { serviceType: ServiceType | null; product: string; paidAt: Date; visaPaymentOnly?: boolean }, rules: SalaryRuleView[]): SalaryRuleView | null {
   if (deal.serviceType === "VISA" && deal.visaPaymentOnly) return VISA_PAYMENT_ONLY_RULE;
-  return ruleForDeal(deal, [...rules, ...COMMON_RULES]);
+  // особые проценты менеджеров отменены с PERSONAL_RULES_UNTIL — у всех одинаковые условия
+  const personal = toInputDate(deal.paidAt) < PERSONAL_RULES_UNTIL ? rules : [];
+  return ruleForDeal(deal, [...personal, ...COMMON_RULES]);
 }
+
+/** Особые проценты менеджеров (SalaryRule) действуют только для сделок, оплаченных до этого дня (по Ташкенту): с него у всех одинаковые условия (решение владельца 22.12.2026) */
+export const PERSONAL_RULES_UNTIL = "2026-12-22";
 
 /** С этого дня (по Ташкенту) в деление авиабилетов входят только те, кто был «В работе» не меньше 4 часов */
 export const SHIFT_RULE_FROM = "2026-10-26";
