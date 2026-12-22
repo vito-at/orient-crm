@@ -125,7 +125,8 @@ export function visaDealCountry(product: string, lead: { serviceType: ServiceTyp
   if (n > 0) return details.slice(0, n).join(", ");
   // направление лида другой услуги (например, тура) — не обязательно страна визы
   const dest = lead.serviceType === "VISA" ? lead.destination?.trim() || null : null;
-  if (n < 0 && details.length && details[0].toLowerCase() !== dest?.toLowerCase()) return null;
+  // подробности есть, но страны лида в них нет — это может быть другая страна («Италия: 4 чел.» — страна лида названа)
+  if (n < 0 && details.length && dest && !product.toLowerCase().includes(dest.toLowerCase())) return null;
   return matchVisaCountry(dest) ?? dest;
 }
 

@@ -73,6 +73,8 @@ describe("страна визы в сделке", () => {
     expect(visaDealCountry("Визовая поддержка: 2 заявл.", lead)).toBe("Таиланд");
     expect(visaDealCountry("Визовая поддержка: Египет", lead)).toBeNull();
     expect(visaDealCountry("Визовая поддержка: Египет", { serviceType: "VISA", destination: "Египет" })).toBe("Египет");
+    // старые названия: страна перед двоеточием
+    expect(visaDealCountry("Италия: 4 чел.", { serviceType: "VISA", destination: "Италия" })).toBe("Италия");
   });
   it("направление тура не считается страной визы", () => {
     expect(visaDealCountry("Виза", { serviceType: "TOUR", destination: "Турция" })).toBeNull();
