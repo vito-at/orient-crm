@@ -190,19 +190,12 @@ export async function deleteSalaryPayoutAction(id: string) {
   });
 }
 
-/** Особый процент менеджеру с отдельной услуги (и страны визы) с выбранного дня — вместо обычного процента с этих сделок */
+/** Особые проценты менеджеров отменены с 22.12.2026 — у всех одинаковые условия (решение владельца); старые остаются для прошлых продаж и их можно удалить */
 export async function addSalaryRuleAction(input: { userId: string; serviceType: string; country: string; pct: string; from: string; fromDate: string }) {
+  void input;
   return runAction(async () => {
     await requireAdmin();
-    const serviceType = SERVICE_TYPES.find((s) => s === input.serviceType && s !== "FLIGHTS");
-    const pct = parseAmount(input.pct);
-    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(input.fromDate) ? new Date(`${input.fromDate}T00:00:00Z`) : null;
-    const country = serviceType === "VISA" ? (VISA_COUNTRIES.find((c) => c.ru === input.country)?.ru ?? null) : null;
-    if (!serviceType || !fromDate || Number.isNaN(fromDate.getTime()) || !Number.isFinite(pct) || pct <= 0 || pct > 100) throw new ValidationError("err.salaryRule");
-    const user = await prisma.user.findFirst({ where: { id: input.userId, role: "MANAGER" }, select: { id: true } });
-    if (!user) throw new ValidationError("err.salaryRule");
-    await prisma.salaryRule.create({ data: { userId: user.id, serviceType, country, pct, commissionFrom: input.from === "PROFIT" ? "PROFIT" : "REVENUE", fromDate } });
-    revalidatePath("/reports");
+    throw new ValidationError("err.salaryRulesOff");
   });
 }
 

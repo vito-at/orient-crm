@@ -16,13 +16,23 @@ describe("особые проценты", () => {
     const own = (fromDate: string): SalaryRuleView => ({ id: "o", serviceType: "INSURANCE", country: null, pct: 12, from: "REVENUE", fromDate });
     expect(dealRule(ins("2026-12-10T08:00:00Z"), [own("2026-11-01")])).toMatchObject({ pct: 12 });
     expect(dealRule(ins("2026-12-25T08:00:00Z"), [own("2026-11-01")])).toMatchObject({ pct: 15, from: "PROFIT" });
-    expect(dealRule(ins("2027-01-05T08:00:00Z"), [own("2027-01-01")])).toMatchObject({ pct: 12 });
-    expect(dealRule(ins("2026-12-25T08:00:00Z"), [own("2026-12-21")])).toMatchObject({ id: "o" });
+    // своё правило, начавшееся 21.12, действует только на продажи 21.12 — с 22.12 особых процентов нет
+    expect(dealRule(ins("2026-12-21T08:00:00Z"), [own("2026-12-21")])).toMatchObject({ id: "o" });
+    expect(dealRule(ins("2026-12-25T08:00:00Z"), [own("2026-12-21")])).toMatchObject({ id: "common-insurance-profit" });
+  });
+
+  it("особые проценты менеджеров действуют только для продаж до 22.12.2026", () => {
+    const visa = (iso: string) => ({ serviceType: "VISA" as const, product: "Виза: Таиланд", paidAt: at(iso) });
+    // 22.12 по Ташкенту начинается 21.12 в 19:00 UTC
+    expect(dealRule(visa("2026-12-21T18:30:00Z"), [thai])).toMatchObject({ id: "r1", pct: 9 });
+    expect(dealRule(visa("2026-12-21T19:30:00Z"), [thai])).toBeNull();
+    expect(dealRule({ ...visa("2026-12-25T08:00:00Z"), visaPaymentOnly: true }, [thai])).toMatchObject({ pct: 3 });
   });
 
   it("тайская виза «только оплата» — 3% от суммы продажи вместо любого процента; «под ключ» — как раньше", () => {
     const visa = { serviceType: "VISA" as const, product: "Виза: Таиланд, 2 заявл.", paidAt: at("2026-12-19T08:00:00Z") };
     expect(dealRule({ ...visa, visaPaymentOnly: true }, [thai])).toMatchObject({ pct: 3, from: "REVENUE" });
+    // до 22.12 «под ключ» — своё правило менеджера (9%)
     expect(dealRule({ ...visa, visaPaymentOnly: false }, [thai])).toMatchObject({ id: "r1", pct: 9 });
     expect(dealRule({ ...visa, visaPaymentOnly: false }, [])).toBeNull();
     expect(dealRule({ ...visa, serviceType: "TOUR", visaPaymentOnly: true }, [])).toBeNull();
