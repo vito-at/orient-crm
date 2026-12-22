@@ -11,7 +11,7 @@ import { readFilters } from "@/lib/reports/data";
 import { AD_LEVELS, adsTable, clientsTable, funnelTable, lossesTables, managersTable, tasksTable, REPORT_TABS, servicesTables, type ReportTab } from "@/lib/reports/tables";
 import type { AdLevel } from "@/lib/reports/calc";
 import { visasTable } from "@/lib/reports/visas";
-import { productsByManagerTable } from "@/lib/reports/products";
+import { productRevenueTable, productsByManagerTable } from "@/lib/reports/products";
 import { buildInsights } from "@/lib/reports/insights";
 import { loadCurrencyIssues, loadManagerMonths, monthRange, shiftMonth } from "@/lib/salary";
 import { PlansTable } from "@/components/reports/plans-table";
@@ -238,7 +238,12 @@ async function AdsReport({ f, level, tabHref }: { f: F; level: AdLevel; tabHref:
 }
 
 async function ManagersReport({ f, isAdmin }: { f: F; isAdmin: boolean }) {
-  const [{ table, rows }, products] = await Promise.all([managersTable(f), productsByManagerTable(f)]);
+  const [{ table, rows }, products, revenue] = await Promise.all([
+    managersTable(f),
+    productsByManagerTable(f),
+    // выручку по продуктам видит только администратор
+    isAdmin ? productRevenueTable(f) : null,
+  ]);
   return (
     <div className="space-y-5">
       <Card>
@@ -255,6 +260,15 @@ async function ManagersReport({ f, isAdmin }: { f: F; isAdmin: boolean }) {
         <ProductSalesTable table={products} currency={f.currency} editable={isAdmin} period={{ from: f.period.from.toISOString(), to: f.period.to.toISOString() }} />
         <p className="px-5 py-3 text-xs text-muted-foreground">{products.note}</p>
       </Card>
+      {revenue && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{revenue.title}</CardTitle>
+          </CardHeader>
+          <ReportTable table={revenue} currency={f.currency} />
+          <p className="px-5 py-3 text-xs text-muted-foreground">{revenue.note}</p>
+        </Card>
+      )}
       {rows.length > 1 && (
         <Card>
           <CardHeader>
