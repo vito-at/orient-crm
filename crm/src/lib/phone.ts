@@ -25,6 +25,21 @@ export function prettyPhone(phone: string | null | undefined): string {
   return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : phone;
 }
 
+const DATES = /(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})(?!\d)/g;
+const digitCount = (s: string) => s.replace(/\D/g, "").length;
+
+/** Скрыть номера телефонов и email внутри текста (ответы формы, сообщения). Даты и суммы до 8 цифр остаются. */
+export function maskContacts(text: string): string {
+  return text
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "•••")
+    .replace(/\+?\(?\d[\d\s().\-–—_/]*\d/g, (m) => {
+      if (digitCount(m) < 7 || digitCount(m.replace(DATES, "")) < 7) return m;
+      // «10 000 000» — сумма, а не номер
+      if (/^\d{1,2}([ .\u00a0]\d{3}){2}$/.test(m)) return m;
+      return "•••";
+    });
+}
+
 /** Номер в международном формате для ссылок: wa.me, tel: */
 export function phoneDigits(phone: string | null | undefined): string {
   return (phone ?? "").replace(/\D/g, "");

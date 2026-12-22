@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   if (!(file instanceof File)) return fail("err.chatFileEmpty");
   const conv = await prisma.conversation.findFirst({
     where: { id: conversationId, ...conversationScope(user) },
-    include: { lead: { select: { id: true, managerId: true, status: { select: { kind: true } } } }, account: { select: { userId: true } } },
+    include: { lead: { select: { id: true, managerId: true, takenAt: true, status: { select: { kind: true } } } }, account: { select: { userId: true } } },
   });
   if (!conv) return fail("err.chatNotFound");
   if (!canWriteConversation(user, conv)) return fail("err.chatReadOnly");
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   }
   // как и при текстовом ответе: менеджер, ответивший по нераспределённому или новому лиду, берёт его в работу
   const lead = conv.lead;
-  if (lead && user.role === "MANAGER" && (!lead.managerId || (lead.managerId === user.id && lead.status.kind === "NEW"))) {
+  if (lead && user.role === "MANAGER" && (!lead.managerId || (lead.managerId === user.id && (!lead.takenAt || lead.status.kind === "NEW")))) {
     await takeLead(lead.id, user).catch(() => undefined);
   }
   revalidatePath("/chats");

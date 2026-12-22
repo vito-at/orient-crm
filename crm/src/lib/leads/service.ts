@@ -122,6 +122,8 @@ export async function createLead(input: NewLeadInput, actorId: string | null) {
           managerId,
           hiddenFromManagers: input.hiddenFromManagers ?? false,
           assignedAt: managerId ? now : null,
+          // ответственного указал человек (или это личный Telegram менеджера) — лид уже его; выдала система — пусть сначала возьмёт
+          takenAt: input.managerId ? now : null,
           serviceType: input.serviceType ?? null,
           destination: input.destination?.trim() || null,
           travelFrom: input.travelFrom ?? null,
@@ -186,6 +188,18 @@ async function markFirstResponse(tx: Tx, leadId: string, at = new Date()) {
   await tx.lead.updateMany({ where: { id: leadId, firstResponseAt: null }, data: { firstResponseAt: at } });
 }
 
+/**
+ * Менеджер берёт лид (из общего списка или выданный ему автоматически): с этого момента лид его до продажи или отказа.
+ * Если лид успел взять другой или он вернулся к другому менеджеру — ошибка, а не перезапись ответственного.
+ */
+async function claimLead(tx: Tx, leadId: string, managerId: string) {
+  const { count } = await tx.lead.updateMany({
+    where: { id: leadId, OR: [{ managerId: null }, { managerId }] },
+    data: { managerId, takenAt: new Date() },
+  });
+  if (count === 0) throw new ValidationError("err.leadTaken");
+}
+
 export interface StatusChange {
   statusId: string;
   lossReasonId?: string | null;
@@ -238,24 +252,15 @@ export async function changeStatus(leadId: string, change: StatusChange, actor: 
       data.callbackAt = null;
     }
 
-    let claim = false;
-    if (target.toPool && target.id !== lead.statusId && lead.managerId) {
-      // «Не дозвонились»: лид уходит в общий список — дозвониться может любой менеджер
-      data.managerId = null;
-      data.assignedAt = null;
-      data.hiddenFromManagers = false;
-      const prev = await tx.user.findUnique({ where: { id: lead.managerId }, select: { name: true } });
-      history.push({ leadId, userId: actor.id, field: "manager", oldValue: prev?.name ?? null, newValue: "общий список" });
-    } else if (target.toPool) {
-      // повторное «Не дозвонились» по лиду из общего списка — остаётся общим
-      data.hiddenFromManagers = false;
+    if (actor.role === "MANAGER" && lead.managerId === actor.id && !lead.takenAt) {
+      // лид выдан автоматически: смена статуса — то же, что «Взять»
+      await claimLead(tx, leadId, actor.id);
     } else if (!lead.managerId && actor.role === "MANAGER") {
       // менеджер, взявший нераспределённый лид в работу (сменил статус), становится ответственным;
       // новый лид из очереди при автораспределении — только в работе и в пределах лимита
       const blocked = lead.status.kind === "NEW" ? await takeBlocked(tx, actor.id) : null;
       if (blocked) throw new ValidationError(blocked);
-      claim = true;
-      data.managerId = actor.id;
+      await claimLead(tx, leadId, actor.id);
       data.assignedAt = new Date();
       const me = await tx.user.findUnique({ where: { id: actor.id }, select: { name: true } });
       history.push({ leadId, userId: actor.id, field: "manager", oldValue: null, newValue: me?.name ?? "" });
@@ -263,11 +268,6 @@ export async function changeStatus(leadId: string, change: StatusChange, actor: 
 
     if (target.id !== lead.statusId) {
       history.push({ leadId, userId: actor.id, field: "status", oldValue: lead.status.name, newValue: target.name, toStatusId: target.id });
-    }
-    if (claim) {
-      // Лид из общего списка: если другой менеджер успел взять его раньше — не перезаписываем
-      const { count } = await tx.lead.updateMany({ where: { id: leadId, managerId: null }, data: { managerId: actor.id } });
-      if (count === 0) throw new ValidationError("err.leadTaken");
     }
     const updated = await tx.lead.update({ where: { id: leadId }, data });
     if (history.length) await tx.leadHistory.createMany({ data: history });
@@ -288,12 +288,15 @@ export async function changeStatus(leadId: string, change: StatusChange, actor: 
   // (reached присваивается внутри транзакции — TypeScript этого не видит)
   const to = reached as { kind: StatusKind; inFunnel: boolean } | null;
   if (to) await queueConversions(leadId, to).catch((e) => console.error("Conversions API:", e));
-  // лид обработан (ушёл из «Нового») или вернулся в общий список — у менеджера освободилось место в очереди
-  if (wasNew || !result.managerId) await distributeSoon();
+  // лид обработан (ушёл из «Нового») — у менеджера освободилось место в очереди
+  if (wasNew) await distributeSoon();
   return result;
 }
 
-/** Назначение ответственного (одного или нескольких лидов). */
+/**
+ * Назначение ответственного администратором (одного или нескольких лидов). Назначенный лид сразу считается взятым:
+ * номер открыт, сам в очередь не вернётся. Снять ответственного (managerId = null) может тоже только администратор.
+ */
 export async function assignManager(leadIds: string[], managerId: string | null, actorId: string) {
   if (!leadIds.length) return 0;
   // ответственным может быть только активный менеджер или администратор (визовик не видит раздел «Лиды»)
@@ -305,7 +308,7 @@ export async function assignManager(leadIds: string[], managerId: string | null,
     if (!changed.length) return [];
     await tx.lead.updateMany({
       where: { id: { in: changed.map((l) => l.id) } },
-      data: { managerId, assignedAt: managerId ? new Date() : null },
+      data: { managerId, assignedAt: managerId ? new Date() : null, takenAt: managerId ? new Date() : null },
     });
     // открытые задачи (в том числе «Перезвонить») прежнего ответственного переходят новому — иначе звонок теряется
     if (managerId)
@@ -330,7 +333,8 @@ export async function assignManager(leadIds: string[], managerId: string | null,
 }
 
 /**
- * «Взять»: менеджер назначает лид на себя. Если в настройках есть статус типа «В работе», лид переводится в него;
+ * «Взять»: менеджер назначает лид на себя (или подтверждает выданный автоматически) — открываются контакты клиента,
+ * и лид остаётся за ним до продажи или отказа. Если в настройках есть статус типа «В работе», лид переводится в него;
  * иначе статус остаётся «Новый», пока менеджер не сменит его после звонка.
  */
 export async function takeLead(leadId: string, actor: { id: string; role: string }) {
@@ -348,15 +352,14 @@ export async function takeLead(leadId: string, actor: { id: string; role: string
         // новый лид из очереди при автораспределении — только в работе и в пределах лимита
         const blocked = !lead.managerId && lead.status.kind === "NEW" ? await takeBlocked(tx, actor.id) : null;
         if (blocked) throw new ValidationError(blocked);
-        const { count } = await tx.lead.updateMany({
-          where: { id: leadId, managerId: null },
-          data: { managerId: actor.id, assignedAt: new Date() },
-        });
-        if (count === 0) throw new ValidationError("err.leadTaken");
+        await claimLead(tx, leadId, actor.id);
+        await tx.lead.update({ where: { id: leadId }, data: { assignedAt: new Date() } });
         const me = await tx.user.findUnique({ where: { id: actor.id }, select: { name: true } });
         await tx.leadHistory.create({ data: { leadId, userId: actor.id, field: "manager", oldValue: null, newValue: me?.name ?? null } });
       });
     }
+  } else if (!lead.takenAt) {
+    await prisma.$transaction((tx) => claimLead(tx, leadId, actor.id));
   }
   if (lead.status.kind === "NEW") {
     const inProgress = await prisma.leadStatus.findFirst({ where: { kind: "IN_PROGRESS" }, orderBy: { order: "asc" } });

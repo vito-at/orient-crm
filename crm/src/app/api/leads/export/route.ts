@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const { t } = await getI18n();
   const params = Object.fromEntries(req.nextUrl.searchParams.entries());
   const leads = await prisma.lead.findMany({
-    where: { AND: [leadScope(user), buildLeadWhere(params), viewWhere(params)] },
+    where: { AND: [leadScope(user), buildLeadWhere(params, user), viewWhere(params)] },
     orderBy: buildLeadOrder(params),
     take: 5000,
     include: { status: true, manager: { select: { name: true } }, lossReason: true, deals: { select: { amount: true, currency: true } } },

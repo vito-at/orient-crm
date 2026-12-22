@@ -1,5 +1,7 @@
 import type { LeadSource, Prisma } from "@prisma/client";
 import { SOURCE_LABELS } from "@/lib/constants";
+import { leadSearch } from "@/lib/leads/contacts";
+import type { CurrentUser } from "@/lib/session";
 import { resolvePeriod } from "@/lib/period";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -12,14 +14,11 @@ export function sp(params: SearchParams, key: string): string | undefined {
 }
 
 /** Фильтры таблицы лидов из query-параметров */
-export function buildLeadWhere(params: SearchParams): Prisma.LeadWhereInput {
+export function buildLeadWhere(params: SearchParams, user: Pick<CurrentUser, "id" | "role">): Prisma.LeadWhereInput {
   const and: Prisma.LeadWhereInput[] = [];
   const q = sp(params, "q")?.trim();
   if (q) {
-    const digits = q.replace(/\D/g, "");
-    const or: Prisma.LeadWhereInput[] = [{ name: { contains: q, mode: "insensitive" } }];
-    if (digits.length >= 3) or.push({ phone: { contains: digits } });
-    and.push({ OR: or });
+    and.push(leadSearch(user, q));
   }
   const status = sp(params, "status");
   if (status) and.push({ statusId: status });

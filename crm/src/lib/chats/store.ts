@@ -4,7 +4,7 @@
 import type { ChatChannel, ChatDirection, LeadSource, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createLead } from "@/lib/leads/service";
-import { normalizePhone } from "@/lib/phone";
+import { maskContacts, normalizePhone } from "@/lib/phone";
 import { notify, poolRecipients } from "@/lib/notify";
 import type { ParsedAttachment } from "./telegram";
 import type { AccountWithOwner } from "./accounts";
@@ -135,7 +135,7 @@ export async function recordChatMessage(m: IncomingChatMessage) {
         : lead?.lead?.manager?.isActive
           ? [lead.lead.manager.id]
           : await poolRecipients();
-      await notify(users.map((userId) => ({ userId, type: "chat" as const, key: `chat:${msg.id}`, link: `/chats?c=${conv.id}`, data: { name: conv.title, channel: m.channel } })));
+      await notify(users.map((userId) => ({ userId, type: "chat" as const, key: `chat:${msg.id}`, link: `/chats?c=${conv.id}`, data: { name: maskContacts(conv.title), channel: m.channel } })));
     }
   }
   // ответ из приложения Instagram/Telegram (не из CRM) — тоже первая реакция по лиду

@@ -10,7 +10,7 @@ import type { AiBotSettings, ChatChannel, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
 import { formatDate } from "@/lib/format";
-import { normalizePhone } from "@/lib/phone";
+import { maskContacts, normalizePhone } from "@/lib/phone";
 import { notify } from "@/lib/notify";
 import { getSettings } from "@/lib/refs";
 import { isWorkTime, minToTime, scheduleOf, type WorkSchedule } from "@/lib/work-hours";
@@ -201,7 +201,7 @@ export async function replyInConversation(conversationId: string, now = new Date
     if (handoff) {
       await prisma.conversation.update({ where: { id: conv.id }, data: { aiPaused: true } });
       const users = conv.lead?.managerId ? [conv.lead.managerId] : (await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } })).map((u) => u.id);
-      await notify(users.map((userId) => ({ userId, type: "ai" as const, key: `ai:${conv.id}:${conv.aiReplies}`, link: `/chats?c=${conv.id}`, data: { name: conv.title, summary: answer?.summary ? previewText(answer.summary).slice(0, 120) : null } })));
+      await notify(users.map((userId) => ({ userId, type: "ai" as const, key: `ai:${conv.id}:${conv.aiReplies}`, link: `/chats?c=${conv.id}`, data: { name: maskContacts(conv.title), summary: answer?.summary ? previewText(maskContacts(answer.summary)).slice(0, 120) : null } })));
     }
     return !!answer?.reply.trim();
   } finally {

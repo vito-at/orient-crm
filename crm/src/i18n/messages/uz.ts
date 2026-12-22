@@ -271,8 +271,6 @@ export const uz: Messages = {
     statusSaved: "Holat saqlandi",
     statusesHint: "Holatlar tartibi kanban ustunlari va voronka bosqichlarini belgilaydi. «Yangi», «Qayta qo‘ng‘iroq», «Sotildi» va «Rad etildi» — tizim holatlari: ularni qayta nomlash va rangini o‘zgartirish mumkin, lekin o‘chirib bo‘lmaydi.",
     systemStatus: "Tizim holati: mantiq unga bog‘liq (bitimlar, rad etishlar, yangi lidlar)",
-    toPool: "Umumiy ro‘yxatga",
-    toPoolHint: "Bu statusdagi lid mas’ul menejerdan ajraladi va umumiy ro‘yxatga tushadi — uni barcha menejerlar ko‘radi. Birinchi bo‘lib statusni o‘zgartirgan yoki «Olish»ni bosgan menejer mas’ul bo‘ladi.",
     up: "Yuqoriga",
   },
   ai: {
@@ -479,6 +477,7 @@ export const uz: Messages = {
     leadMissing: "Lid topilmadi",
     leadNotFound: "Lid topilmadi yoki ruxsat yo‘q",
     leadTaken: "Lidni boshqa menejer olgan",
+    takeFirst: "Avval lidni ishga oling",
     leftAt: "Oxirgi ish kuni — sana yoki bo‘sh",
     login: "Login: 3–32 belgi, lotin harflari, raqamlar, . _ -",
     loginTaken: "Bu login band",
@@ -797,6 +796,7 @@ export const uz: Messages = {
     topSource: "Eng ko‘p sotuv — «{name}»dan: barcha sotuvlarning {p} ({sales}).",
   },
   lead: {
+    contactsHidden: "Mijoz kontaktlari «Ishga olish»ni bosganingizda ochiladi. Shundan so‘ng lid sotuv yoki rad etilgunga qadar sizda qoladi",
     next: "Keyingi lid",
     prev: "Oldingi lid",
     capi: {
@@ -902,6 +902,7 @@ export const uz: Messages = {
     syncNow: "Hozir yuklash",
     syncing: "Yuklanmoqda…",
     take: "Olish",
+    phoneHidden: "Lidni olganingizdan keyin raqam ochiladi",
     takeInWork: "Ishga olish",
     taken: "Lid ishga olindi",
     title: "Lidlar",

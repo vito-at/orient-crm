@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TaskRow } from "@/components/tasks/task-list";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/access";
+import { leadContacts } from "@/lib/leads/contacts";
 import { formatDateTime } from "@/lib/format";
 import { prettyPhone } from "@/lib/phone";
 import { getSettings } from "@/lib/refs";
@@ -110,6 +111,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <CardContent className="space-y-2">
             {newLeads.map((l) => {
               const waiting = (now - l.createdAt.getTime()) / 60000;
+              const c = leadContacts(user, l);
               const hot = waiting > settings.unprocessedAlertMin;
               return (
                 <Link
@@ -118,9 +120,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-slate-50 ${hot ? "border-red-200 bg-red-50" : ""}`}
                 >
                   <div className="flex-1">
-                    <div className="font-medium">{l.name}</div>
+                    <div className="font-medium">{c.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {prettyPhone(l.phone)} · {formatDateTime(l.createdAt)} · {l.manager?.name ?? t("common.notAssigned")}
+                      {c.hidden ? t("leads.phoneHidden") : prettyPhone(c.phone)} · {formatDateTime(l.createdAt)} · {l.manager?.name ?? t("common.notAssigned")}
                     </div>
                   </div>
                   <span className={`inline-flex items-center gap-1 text-xs ${hot ? "font-medium text-red-600" : "text-muted-foreground"}`}>

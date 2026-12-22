@@ -37,7 +37,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function LeadDetailsForm({ lead }: { lead: LeadDetails }) {
+/** locked — лид ещё не взят: номер скрыт, править карточку нельзя */
+export function LeadDetailsForm({ lead, locked }: { lead: LeadDetails; locked?: boolean }) {
   const { t } = useI18n();
   const [edit, setEdit] = useState(false);
   const [pending, start] = useTransition();
@@ -45,13 +46,15 @@ export function LeadDetailsForm({ lead }: { lead: LeadDetails }) {
   if (!edit) {
     return (
       <div>
-        <div className="mb-1 flex justify-end">
-          <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>
-            <Pencil /> {t("common.edit")}
-          </Button>
-        </div>
+        {!locked && (
+          <div className="mb-1 flex justify-end">
+            <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>
+              <Pencil /> {t("common.edit")}
+            </Button>
+          </div>
+        )}
         <Row label={t("lead.field.name")}>{lead.name}</Row>
-        <Row label={t("lead.field.phone")}>{lead.phone ? prettyPhone(lead.phone) : lead.phoneRaw}</Row>
+        <Row label={t("lead.field.phone")}>{locked ? <span className="italic text-muted-foreground">{t("leads.phoneHidden")}</span> : lead.phone ? prettyPhone(lead.phone) : lead.phoneRaw}</Row>
         <Row label={t("lead.field.service")}>{lead.serviceType ? serviceLabel(t, lead.serviceType) : null}</Row>
         <Row label={lead.serviceType === "VISA" ? t("lead.visaCountry") : t("lead.field.destination")}>{lead.destination}</Row>
         {lead.serviceType === "VISA" && <Row label={t("lead.field.visaApplications")}>{lead.visaApplications}</Row>}

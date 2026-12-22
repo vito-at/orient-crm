@@ -1,10 +1,10 @@
-import { tripFromAnswers } from "@/lib/meta/parse";
+import { answerForUntaken, tripFromAnswers } from "@/lib/meta/parse";
 import { REGULAR_CLIENT_MIN_DEALS, isRegularClient } from "@/lib/constants";
 import { RegularBadge } from "@/components/leads/regular-badge";
 import { loadRateBook } from "@/lib/rate-history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Mail, MessageCircle, Phone, Repeat, Send, Flame } from "lucide-react";
+import { Mail, MessageCircle, Phone, Repeat, Send, Flame, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Comments } from "@/components/leads/comments";
@@ -17,13 +17,14 @@ import { igCanReply } from "@/lib/chats/instagram";
 import { toMessageView } from "@/lib/chats/view";
 import { NewTaskForm, TaskRow } from "@/components/tasks/task-list";
 import { prisma } from "@/lib/db";
-import { leadScope, conversationScope } from "@/lib/access";
+import { conversationScope, leadScope } from "@/lib/access";
+import { chatContactsHidden, leadContacts } from "@/lib/leads/contacts";
 import { fieldLabel, historyValue, leadSourceLabel, reasonName, statusName } from "@/i18n/labels";
 import { getI18n } from "@/i18n/server";
 import { formatDateTime, toInputDate } from "@/lib/format";
 import { dealProfitInSale, sumDeals, toNum } from "@/lib/money";
 import { ratesOn } from "@/lib/rate-book";
-import { prettyPhone, telegramLink, whatsappLink } from "@/lib/phone";
+import { maskContacts, prettyPhone, telegramLink, whatsappLink } from "@/lib/phone";
 import { getChatTemplates, getLossReasons, getManagers, getQuestions, getSettings, getStatuses } from "@/lib/refs";
 import { LeadProfileCard } from "@/components/leads/lead-profile";
 import { TourOffers } from "@/components/leads/tour-offers";
@@ -70,9 +71,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   });
   if (!lead) notFound();
 
+  // лид ещё не взят — менеджер видит, что хочет клиент, но не его контакты (и не правит карточку)
+  const { hidden, name, phone } = leadContacts(user, lead);
+  const show = <T extends string | null | undefined>(s: T) => (hidden && s ? maskContacts(s) : s);
+
   // первая заявка из лида (например, «Виза: Таиланд» по рекламе визы) — чтобы сразу было куда сохранять документы
   await ensureLeadServices(lead);
-  const services = await loadServiceViews({ leadId: lead.id });
+  const services = (await loadServiceViews({ leadId: lead.id })).map((s) =>
+    hidden ? { ...s, note: show(s.note), lastComment: s.lastComment && { ...s.lastComment, text: maskContacts(s.lastComment.text) } } : s,
+  );
   const [statuses, reasons, users, settings, questions, templates] = await Promise.all([getStatuses(), getLossReasons(), getManagers(), getSettings(), getQuestions(), getChatTemplates()]);
   const rate = toNum(settings.usdRate);
   // данные лида, которыми заполняется окно сделки
@@ -84,7 +91,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     travelers: lead.travelers,
     visaApplications: lead.visaApplications,
   };
-  const answers = (Array.isArray(lead.formAnswers) ? lead.formAnswers : []) as Answer[];
+  const answers = ((Array.isArray(lead.formAnswers) ? lead.formAnswers : []) as Answer[]).map((a) => (hidden ? answerForUntaken(a, t("leads.phoneHidden")) : a));
   // туристы и дата выезда из ответов формы — если в поля лида их не удалось разобрать («в ноябре», «2 взрослых»)
   const trip = tripFromAnswers(lead.formAnswers);
   const overdue = isOverdueNew(lead, settings.unprocessedAlertMin);
@@ -92,8 +99,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   // итоги клиента: менеджеру — только по его продажам (как на странице клиента), без выручки и прибыли коллег
   const clientTotals = sumDeals(user.role === "ADMIN" ? lead.client.deals : lead.client.deals.filter((d) => d.managerId === user.id), "USD", book);
   const otherLeads = lead.client.leads.filter((l) => l.id !== lead.id && (user.role === "ADMIN" || l.managerId === user.id || (!l.managerId && !l.hiddenFromManagers)));
-  const wa = whatsappLink(lead.phone);
-  const tg = telegramLink(lead.phone);
+  const wa = hidden ? null : whatsappLink(lead.phone);
+  const tg = hidden ? null : telegramLink(lead.phone);
   const firstResponse = lead.firstResponseAt ? (lead.firstResponseAt.getTime() - lead.createdAt.getTime()) / 60000 : null;
 
   return (
@@ -104,23 +111,28 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div className="flex items-start justify-between gap-6 p-5">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{lead.name}</h1>
+              <h1 className="text-2xl font-semibold">{name}</h1>
               {isRegularClient(lead.client.deals.length) && <RegularBadge label={t("leads.regular")} hint={t("leads.regularHint", { n: REGULAR_CLIENT_MIN_DEALS })} />}
               {lead.isRepeat && (
                 <Badge className="border-amber-300 bg-amber-50 text-amber-800">
                   <Repeat className="size-3" /> {t("leads.repeat")}
                 </Badge>
               )}
-              {overdue && (
+              {overdue && !(lead.managerId && lead.takenAt) && (
                 <Badge className="border-red-300 bg-red-50 text-red-700">
                   <Flame className="size-3" /> {t("lead.notTaken", { time: f.duration((Date.now() - lead.createdAt.getTime()) / 60000) })}
                 </Badge>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm">
-              {lead.phone || lead.phoneRaw ? (
-                <a href={`tel:${lead.phone ?? lead.phoneRaw}`} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
-                  <Phone className="size-4" /> {lead.phone ? prettyPhone(lead.phone) : lead.phoneRaw}
+              {hidden && (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Lock className="size-4" /> {t("lead.contactsHidden")}
+                </span>
+              )}
+              {phone ? (
+                <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
+                  <Phone className="size-4" /> {prettyPhone(phone)}
                 </a>
               ) : null}
               {wa && (
@@ -133,7 +145,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                   <Send className="size-4" /> Telegram
                 </a>
               )}
-              {lead.email && (
+              {lead.email && !hidden && (
                 <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1.5 text-muted-foreground hover:underline">
                   <Mail className="size-4" /> {lead.email}
                 </a>
@@ -145,7 +157,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {lead.status.kind === "NEW" && !lead.managerId && <TakeButton leadId={lead.id} />}
+            {(hidden || (lead.status.kind === "NEW" && !lead.managerId)) && <TakeButton leadId={lead.id} />}
             {isAdmin && <DeleteLeadButton leadId={lead.id} name={lead.name} deals={lead.deals.length} fromMeta={!!lead.leadgenId} />}
           </div>
         </div>
@@ -163,7 +175,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {lead.status.kind === "LOST" && lead.lossReason && (
             <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
               {t("lead.lossReason")} <b>{reasonName(t, lead.lossReason.name)}</b>
-              {lead.lossComment && <span> — {lead.lossComment}</span>}
+              {lead.lossComment && <span> — {show(lead.lossComment)}</span>}
             </div>
           )}
           {/* Conversions API: что CRM уже сообщила Meta по этому лиду (видит администратор) */}
@@ -192,25 +204,26 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </CardHeader>
             <CardContent>
               <LeadDetailsForm
+                locked={hidden}
                 lead={{
                   id: lead.id,
-                  name: lead.name,
-                  phone: lead.phone,
-                  phoneRaw: lead.phoneRaw,
+                  name,
+                  phone: hidden ? null : lead.phone,
+                  phoneRaw: hidden ? null : lead.phoneRaw,
                   serviceType: lead.serviceType,
                   destination: lead.destination,
                   travelFrom: toInputDate(lead.travelFrom),
                   travelTo: toInputDate(lead.travelTo),
                   travelers: lead.travelers,
                   visaApplications: lead.visaApplications,
-                  travelersText: trip.people,
-                  travelWhenText: trip.when,
+                  travelersText: show(trip.people),
+                  travelWhenText: show(trip.when),
                 }}
               />
             </CardContent>
           </Card>
 
-          <LeadProfileCard leadId={lead.id} answers={readProfile(lead.profile)} questions={questions.map((q) => ({ id: q.id, label: q.label, type: q.type, options: q.options, role: q.role }))} />
+          {!hidden && <LeadProfileCard leadId={lead.id} answers={readProfile(lead.profile)} questions={questions.map((q) => ({ id: q.id, label: q.label, type: q.type, options: q.options, role: q.role }))} />}
 
           <LeadServices leadId={lead.id} services={services} userId={user.id} isAdmin={isAdmin} />
 
@@ -237,23 +250,26 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </Card>
           )}
 
-          {lead.conversations.map((c) => (
+          {lead.conversations.map((c) => {
+            const hideChat = chatContactsHidden(user, { accountId: c.accountId, lead });
+            return (
             <Card key={c.id} className="overflow-hidden">
               <CardHeader className="flex-row items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                   <ChannelIcon channel={c.channel} /> {t("chats.inLead")}
-                  {c.username && <span className="text-sm font-normal text-muted-foreground">@{c.username}</span>}
+                  {c.username && !hideChat && <span className="text-sm font-normal text-muted-foreground">@{c.username}</span>}
                 </CardTitle>
                 <Link href={`/chats?c=${c.id}`} className="text-xs text-primary hover:underline">
                   {t("chats.openChat")}
                 </Link>
               </CardHeader>
               <div className="flex max-h-[28rem] flex-col border-t bg-muted/30">
-                <ChatMessages conversationId={c.id} unread={c.unreadCount} messages={[...c.messages].reverse().map(toMessageView)} canSaveDocs />
-                <ChatComposer conversationId={c.id} blockedReason={c.channel === "INSTAGRAM" && !igCanReply(c.lastInboundAt) ? t("chats.igWindow") : null} templates={templates} clientName={lead.name} />
+                <ChatMessages conversationId={c.id} unread={c.unreadCount} messages={[...c.messages].reverse().map((m) => toMessageView(m, hideChat))} canSaveDocs />
+                <ChatComposer conversationId={c.id} blockedReason={c.channel === "INSTAGRAM" && !igCanReply(c.lastInboundAt) ? t("chats.igWindow") : null} templates={templates} clientName={name} />
               </div>
             </Card>
-          ))}
+            );
+          })}
 
           <Card>
             <CardHeader>
@@ -265,7 +281,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 currentUserId={user.id}
                 comments={lead.comments.map((c) => ({
                   id: c.id,
-                  text: c.text,
+                  text: c.authorId === user.id ? c.text : (show(c.text) as string),
                   author: c.author.name,
                   authorId: c.authorId,
                   createdAt: c.createdAt.toISOString(),
@@ -289,13 +305,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                     </div>
                     <div>
                       <span className="text-muted-foreground">{fieldLabel(t, h.field)}: </span>
-                      {h.field === "created" ? (
-                        <span>{historyValue(t, h.newValue)}</span>
+                      {hidden && (h.field === "phone" || h.field === "email") ? (
+                        <span className="italic text-muted-foreground">{t("leads.phoneHidden")}</span>
+                      ) : h.field === "created" ? (
+                        <span>{show(historyValue(t, h.newValue))}</span>
                       ) : (
                         <>
-                          {h.oldValue && <span className="text-muted-foreground line-through">{historyValue(t, h.oldValue)}</span>}
+                          {h.oldValue && <span className="text-muted-foreground line-through">{show(historyValue(t, h.oldValue))}</span>}
                           {h.oldValue && " → "}
-                          <span className="font-medium">{historyValue(t, h.newValue) ?? "—"}</span>
+                          <span className="font-medium">{show(historyValue(t, h.newValue)) ?? "—"}</span>
                         </>
                       )}
                     </div>
@@ -329,12 +347,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {lead.tasks.map((task) => (
                 <TaskRow
                   key={task.id}
-                  t={{ id: task.id, title: task.title, dueAt: task.dueAt.toISOString(), doneAt: task.doneAt?.toISOString() ?? null, assignee: task.assignee.name, isCallback: task.isCallback }}
+                  t={{ id: task.id, title: show(task.title) as string, dueAt: task.dueAt.toISOString(), doneAt: task.doneAt?.toISOString() ?? null, assignee: task.assignee.name, isCallback: task.isCallback }}
                 />
               ))}
             </CardContent>
           </Card>
 
+          {!hidden && (
           <Card>
             <CardHeader>
               <CardTitle>{t("lead.deals")}</CardTitle>
@@ -362,13 +381,16 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               />
             </CardContent>
           </Card>
+          )}
 
           <Card>
             <CardHeader>
               <CardTitle>{t("lead.client")}</CardTitle>
-              <Link href={`/clients/${lead.clientId}`} className="text-xs text-primary hover:underline">
-                {t("common.open")}
-              </Link>
+              {!hidden && (
+                <Link href={`/clients/${lead.clientId}`} className="text-xs text-primary hover:underline">
+                  {t("common.open")}
+                </Link>
+              )}
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
               <div className="flex justify-between">
