@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcPayout, flightShare, flightShares, inProfitPool, monthRange, payPeriod, shiftMonth } from "@/lib/salary";
+import { calcPayout, flightShare, flightShares, inProfitPool, monthRange, payPeriod, shiftMonth, soloFlight } from "@/lib/salary";
 
 const fact = { leads: 40, sales: 12, profitUsd: 5000, profitSalary: 60_000_000, revenueUsd: 20_000, revenueSalary: 240_000_000, flightProfitSalary: 0, flightCommission: 0 };
 
@@ -103,5 +103,25 @@ describe("сетка календаря", () => {
     expect(g[0][3]).toBe("2026-10-01");
     expect(g.at(-1)!.includes("2026-10-31")).toBe(true);
     expect(g.length).toBe(5);
+  });
+});
+
+describe("авиабилеты с 22.12.2026 — весь процент продавшему", () => {
+  it("без деления с работавшими в тот день, в том числе в последний рабочий день; убыток — 0", () => {
+    const workers = new Map([["2026-12-22", new Set(["a", "b", "c"])]]);
+    const s = flightShare({ sellerId: "a", day: "2026-12-22", profit: 1_000_000, solo: true }, workers, 30);
+    expect(s.share).toBe(300_000);
+    expect([...s.members]).toEqual(["a"]);
+    expect(flightShare({ sellerId: "a", day: "2026-12-22", profit: 1_000_000, solo: true, sellerOut: true }, new Map(), 30).share).toBe(300_000);
+    expect(flightShare({ sellerId: "a", day: "2026-12-22", profit: -50, solo: true }, workers, 30).share).toBe(0);
+    // без solo — как раньше, на троих
+    expect(flightShare({ sellerId: "a", day: "2026-12-22", profit: 900, solo: false }, workers, 30).share).toBe(90);
+  });
+
+  it("граница 22.12 по Ташкенту; туры по-прежнему делятся", () => {
+    // 22.12 по Ташкенту начинается 21.12 в 19:00 UTC
+    expect(soloFlight({ serviceType: "FLIGHTS", paidAt: new Date("2026-12-21T18:30:00Z") })).toBe(false);
+    expect(soloFlight({ serviceType: "FLIGHTS", paidAt: new Date("2026-12-21T19:30:00Z") })).toBe(true);
+    expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(false);
   });
 });

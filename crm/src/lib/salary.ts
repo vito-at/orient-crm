@@ -10,6 +10,7 @@
  * Работала в день — с 26.10.2026 была «В работе» не меньше 4 часов за день (FLIGHT_MIN_ACTIVE_SEC, время копится, пока
  * переключатель включён и менеджер действует в CRM — см. lib/shift.ts). Раньше переключателя какое-то время не было:
  * за дни до 26.10.2026 считается по-старому — включала «В работе» или что-то делала в CRM (activityDays).
+ * С 22.12.2026 (FLIGHT_SOLO_FROM) весь процент с прибыли авиабилета получает продавший, без деления (решение владельца).
  * Туры с 07.11.2026 (TOUR_POOL_FROM) — так же, как авиабилеты (решение владельца); долю с тура считаем, когда
  * администратор указал себестоимость, до этого — 0.
  * Остальные услуги — оклад + процент от продаж/прибыли, как выше; авиабилеты и туры в эту базу не входят.
@@ -157,8 +158,18 @@ export function flightShares(deals: { sellerId: string; day: string; profit: num
   return out;
 }
 
-/** Доля каждого из делящих один билет, кто делит (продавшая и работавшие в тот день) и сколько их */
-export function flightShare(d: { sellerId: string; day: string; profit: number; sellerOut?: boolean }, workers: Map<string, Set<string>>, poolPct: number) {
+/** С этого дня оплаты (по Ташкенту) весь процент с прибыли авиабилета получает продавший — без деления с работавшими в тот день (решение владельца 22.12.2026) */
+export const FLIGHT_SOLO_FROM = "2026-12-22";
+
+/** Авиабилет, проданный с FLIGHT_SOLO_FROM: процент с прибыли целиком продавшему. Туры пока делятся, как раньше */
+export const soloFlight = (d: { serviceType: ServiceType | null; paidAt: Date }) => d.serviceType === "FLIGHTS" && toInputDate(d.paidAt) >= FLIGHT_SOLO_FROM;
+
+/**
+ * Доля каждого из делящих один билет, кто делит (продавшая и работавшие в тот день) и сколько их.
+ * solo — весь процент продавшему (авиабилеты с FLIGHT_SOLO_FROM), в том числе в его последний рабочий день.
+ */
+export function flightShare(d: { sellerId: string; day: string; profit: number; sellerOut?: boolean; solo?: boolean }, workers: Map<string, Set<string>>, poolPct: number) {
+  if (d.solo) return { share: Math.max(0, (d.profit * poolPct) / 100), team: 1, pct: poolPct, members: new Set([d.sellerId]) };
   const team = new Set(workers.get(d.day) ?? []);
   // продавшая в свой последний рабочий день (увольнение) в деление не входит
   if (d.sellerOut) team.delete(d.sellerId);
@@ -462,7 +473,7 @@ export async function loadManagerMonths(range: MonthRange, managerId: string | n
       .map((d) => {
         const day = toInputDate(d.paidAt);
         const out = leftDay.get(d.managerId!);
-        return { d, s: flightShare({ sellerId: d.managerId!, day, profit: poolProfit(d), sellerOut: !!out && day >= out }, workers, poolPct) };
+        return { d, s: flightShare({ sellerId: d.managerId!, day, profit: poolProfit(d), sellerOut: !!out && day >= out, solo: soloFlight(d) }, workers, poolPct) };
       })
       .filter((x) => x.s.members.has(u.id));
     const flightCommission = round2(pool.reduce((sum, x) => sum + x.s.share, 0));
