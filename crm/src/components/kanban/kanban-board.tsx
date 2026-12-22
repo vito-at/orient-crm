@@ -25,6 +25,8 @@ export interface KanbanCard {
   statusId: string;
   name: string;
   phone: string | null;
+  /** менеджер ещё не взял лид — вместо номера подсказка */
+  phoneHidden: boolean;
   manager: string | null;
   destination: string | null;
   createdAt: string;
@@ -51,7 +53,7 @@ function Card({ card, dragging }: { card: KanbanCard; dragging?: boolean }) {
         </Link>
         {card.isRegular ? <RegularBadge compact label={t("leads.regular")} hint={t("leads.regularHint", { n: REGULAR_CLIENT_MIN_DEALS })} className="mt-0.5" /> : card.isRepeat && <Repeat className="size-3.5 text-amber-600" aria-label={t("leads.repeat")} />}
       </div>
-      <div className="mt-1 text-xs text-muted-foreground">{prettyPhone(card.phone)}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{card.phoneHidden ? t("leads.phoneHidden") : prettyPhone(card.phone)}</div>
       {card.destination && <div className="mt-1 text-xs">✈ {card.destination}</div>}
       <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
         <span>{card.manager ?? t("common.notAssigned")}</span>

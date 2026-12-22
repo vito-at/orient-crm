@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { CALLBACK_REMIND_MIN } from "./constants";
 import { leadScope } from "./access";
+import { leadContacts } from "@/lib/leads/contacts";
 import type { CurrentUser } from "./session";
 
 export interface CallbackItem {
@@ -24,7 +25,10 @@ export async function loadCallbacks(user: CurrentUser, opts: { horizonMin?: numb
     where: { ...who, status: { kind: "CALLBACK" }, callbackAt: { not: null, lte: until } },
     orderBy: { callbackAt: "asc" },
     take: 50,
-    select: { id: true, name: true, phone: true, phoneRaw: true, callbackAt: true, manager: { select: { name: true } } },
+    select: { id: true, name: true, phone: true, phoneRaw: true, managerId: true, takenAt: true, callbackAt: true, manager: { select: { name: true } } },
   });
-  return rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone ?? r.phoneRaw, callbackAt: r.callbackAt!.toISOString(), manager: r.manager?.name ?? null }));
+  return rows.map((r) => {
+    const c = leadContacts(user, r);
+    return { id: r.id, name: c.name, phone: c.phone, callbackAt: r.callbackAt!.toISOString(), manager: r.manager?.name ?? null };
+  });
 }

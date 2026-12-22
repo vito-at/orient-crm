@@ -24,11 +24,14 @@ export interface LeadRow {
   id: string;
   name: string;
   phone: string | null;
+  /** менеджер ещё не взял лид — вместо номера подсказка */
+  phoneHidden: boolean;
+  /** показывать «Взять»: лид без ответственного или выдан менеджеру, но ещё не взят */
+  canTake: boolean;
   createdAt: string;
   source: string;
   status: { name: string; color: string; kind: string };
   manager: string | null;
-  managerId: string | null;
   campaign: string | null;
   destination: string | null;
   isRepeat: boolean;
@@ -137,8 +140,8 @@ export function LeadsTable({ rows, managers, isAdmin }: { rows: LeadRow[]; manag
               {r.callbackAt && <CallbackBadge at={r.callbackAt} />}
               <span className="text-muted-foreground">{r.manager ?? t("common.notAssigned")}</span>
             </div>
-            <div className="mt-1 truncate text-xs text-muted-foreground">{[prettyPhone(r.phone), r.source, r.campaign, r.destination].filter(Boolean).join(" · ")}</div>
-            {!r.managerId && (
+            <div className="mt-1 truncate text-xs text-muted-foreground">{[r.phoneHidden ? t("leads.phoneHidden") : prettyPhone(r.phone), r.source, r.campaign, r.destination].filter(Boolean).join(" · ")}</div>
+            {r.canTake && (
               <Button
                 size="sm"
                 variant="outline"
@@ -230,6 +233,7 @@ export function LeadsTable({ rows, managers, isAdmin }: { rows: LeadRow[]; manag
                     )}
                   </div>
                   {r.phone && <div className="whitespace-nowrap text-xs text-muted-foreground">{prettyPhone(r.phone)}</div>}
+                  {r.phoneHidden && <div className="text-xs text-muted-foreground italic">{t("leads.phoneHidden")}</div>}
                 </TD>
                 <TD>
                   <StatusBadge name={r.status.name} color={r.status.color} />
@@ -248,7 +252,7 @@ export function LeadsTable({ rows, managers, isAdmin }: { rows: LeadRow[]; manag
                   {r.destination ?? "—"}
                 </TD>
                 <TD onClick={(e) => e.stopPropagation()} className="text-right">
-                  {!r.managerId && (
+                  {r.canTake && (
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => take(r.id)}>
                       {t("leads.take")}
                     </Button>

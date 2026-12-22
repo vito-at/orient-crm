@@ -2,8 +2,8 @@
  * Автораспределение лидов. Лиды получают только менеджеры «в работе» (переключатель в меню), и у каждого одновременно
  * не больше N необработанных лидов (статус «Новый», N — в «Настройках»). Остальные новые лиды копятся в очереди
  * без ответственного. Менеджер обработал лид (сменил статус) или вышел на работу — ему сразу выдаются самые старые
- * лиды из очереди до лимита. Ушёл с работы (или час ничего не делал в CRM — см. lib/shift.ts) — его необработанные
- * лиды возвращаются в очередь.
+ * лиды из очереди до лимита. Ушёл с работы (или час ничего не делал в CRM — см. lib/shift.ts) — выданные, но не
+ * взятые им лиды возвращаются в очередь. Взятый лид (takenAt) остаётся за менеджером до продажи или отказа.
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -89,7 +89,7 @@ export async function distributeQueue(): Promise<number> {
       if (!open.length) break;
       const m = pickRoundRobin(open);
       const now = new Date(at++);
-      const { count } = await tx.lead.updateMany({ where: { id: lead.id, managerId: null }, data: { managerId: m.id, assignedAt: now } });
+      const { count } = await tx.lead.updateMany({ where: { id: lead.id, managerId: null }, data: { managerId: m.id, assignedAt: now, takenAt: null } });
       if (!count) continue;
       await tx.leadHistory.create({ data: { leadId: lead.id, userId: null, field: "manager", newValue: `${m.name} (автоматически)` } });
       m.lastAssignedAt = now;
@@ -109,19 +109,21 @@ export function distributeSoon() {
 }
 
 /**
- * Менеджер ушёл с работы (выключил «В работе» или выключилось само) — его необработанные лиды при автораспределении
- * возвращаются в очередь и достаются тем, кто в работе.
+ * Менеджер ушёл с работы (выключил «В работе» или выключилось само) — лиды, которые ему выдало автораспределение, а он
+ * не взял, возвращаются в очередь и достаются тем, кто в работе. Взятые лиды остаются за ним.
  */
 export async function releaseNewLeads(tx: Prisma.TransactionClient, managerIds: string[], reason: string) {
   if (!managerIds.length || !(await isAuto(tx))) return;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DISTRIBUTION_LOCK})`;
   const leads = await tx.lead.findMany({
-    where: { managerId: { in: managerIds }, status: { kind: "NEW" } },
-    select: { id: true, manager: { select: { name: true } } },
+    where: { managerId: { in: managerIds }, takenAt: null, status: { kind: "NEW" } },
+    select: { id: true, managerId: true, manager: { select: { name: true } } },
   });
-  if (!leads.length) return;
-  await tx.lead.updateMany({ where: { id: { in: leads.map((l) => l.id) } }, data: { managerId: null, assignedAt: null, hiddenFromManagers: false } });
-  await tx.leadHistory.createMany({ data: leads.map((l) => ({ leadId: l.id, userId: null, field: "manager", oldValue: l.manager?.name ?? null, newValue: reason })) });
+  for (const l of leads) {
+    // условие повторяем: менеджер мог взять лид между выборкой и обновлением
+    const { count } = await tx.lead.updateMany({ where: { id: l.id, managerId: l.managerId, takenAt: null }, data: { managerId: null, assignedAt: null, hiddenFromManagers: false } });
+    if (count) await tx.leadHistory.create({ data: { leadId: l.id, userId: null, field: "manager", oldValue: l.manager?.name ?? null, newValue: reason } });
+  }
 }
 
 /** Чистая функция выбора — отдельно, чтобы покрыть тестом. */

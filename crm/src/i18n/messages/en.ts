@@ -271,8 +271,6 @@ export const en: Messages = {
     statusSaved: "Status saved",
     statusesHint: "The status order defines kanban columns and funnel stages. “New”, “Call back”, “Sold” and “Lost” are system statuses: you can rename and recolor them, but not delete them.",
     systemStatus: "System status: the logic depends on it (deals, losses, new leads)",
-    toPool: "To shared pool",
-    toPoolHint: "A lead in this status loses its owner and goes to the shared pool visible to all managers. Whoever changes its status first or clicks Take becomes the owner.",
     up: "Move up",
   },
   ai: {
@@ -479,6 +477,7 @@ export const en: Messages = {
     leadMissing: "Lead not found",
     leadNotFound: "Lead not found or no access",
     leadTaken: "Another manager has already taken this lead",
+    takeFirst: "Take the lead first",
     leftAt: "Last working day must be a date or empty",
     login: "Username: 3–32 characters, Latin letters, digits, . _ -",
     loginTaken: "This username is taken",
@@ -796,6 +795,7 @@ export const en: Messages = {
     topSource: "Most sales come from {name}: {p} of all sales ({sales}).",
   },
   lead: {
+    contactsHidden: "The client’s contacts open when you click “Take lead”. After that the lead stays with you until it is sold or closed",
     next: "Next lead",
     prev: "Previous lead",
     capi: {
@@ -901,6 +901,7 @@ export const en: Messages = {
     syncNow: "Import now",
     syncing: "Importing…",
     take: "Take",
+    phoneHidden: "The number opens once you take the lead",
     takeInWork: "Take lead",
     taken: "Lead taken",
     title: "Leads",

@@ -8,9 +8,11 @@ import { getAiSettings } from "@/lib/chats/ai";
 import { getChatTemplates } from "@/lib/refs";
 import { prisma } from "@/lib/db";
 import { canWriteConversation, conversationScope, inboxScope } from "@/lib/access";
+import { chatContactsHidden, phoneSearch } from "@/lib/leads/contacts";
 import { igCanReply } from "@/lib/chats/instagram";
 import { toMessageView } from "@/lib/chats/view";
 import { formatDate, formatTime, toInputDate } from "@/lib/format";
+import { maskContacts } from "@/lib/phone";
 import { sp, type SearchParams } from "@/lib/leads/query";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -47,7 +49,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
     AND: [
       scope,
       channel ? { channel } : {},
-      q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { username: { contains: q, mode: "insensitive" } }, { lead: { phone: { contains: q.replace(/\D/g, "") || q } } }] } : {},
+      q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { username: { contains: q, mode: "insensitive" } }, { lead: { OR: phoneSearch(user, q) } }] } : {},
     ],
   };
   const [list, selected, ai, templates, unreadByChannel, staff] = await Promise.all([
@@ -55,13 +57,13 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       where,
       orderBy: { lastMessageAt: "desc" },
       take: 200,
-      include: { lead: { select: { id: true, manager: { select: { name: true } } } } },
+      include: { lead: { select: { id: true, managerId: true, takenAt: true, manager: { select: { name: true } } } } },
     }),
     selectedId
       ? prisma.conversation.findFirst({
           where: { id: selectedId, ...conversationScope(user) },
           include: {
-            lead: { select: { id: true, name: true, phone: true, status: true, manager: { select: { name: true } } } },
+            lead: { select: { id: true, name: true, phone: true, managerId: true, takenAt: true, status: true, manager: { select: { name: true } } } },
             account: { select: { userId: true, user: { select: { name: true } } } },
             messages: { orderBy: { createdAt: "desc" }, take: 300, include: { sender: { select: { name: true } } } },
           },
@@ -86,6 +88,9 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
   };
   const today = toInputDate(new Date());
   const when = (d: Date) => (toInputDate(d) === today ? formatTime(d) : formatDate(d).slice(0, 5));
+  // лид ещё не взят — номера и имя пользователя в переписке скрыты (ответ клиенту берёт лид)
+  const hide = !!selected && chatContactsHidden(user, selected);
+  const show = (s: string, hidden: boolean) => (hidden ? maskContacts(s) : s);
   const igClosed = selected?.channel === "INSTAGRAM" && !igCanReply(selected.lastInboundAt);
   const readOnly = selected && !canWriteConversation(user, selected) ? t("chats.readOnly", { name: selected.account?.user.name ?? "" }) : null;
 
@@ -147,14 +152,16 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
           <ul className="flex-1 overflow-y-auto px-1.5 py-1">
             {list.map((c) => {
               const active = c.id === selectedId;
-              const p = preview(c.lastMessageText);
+              const hidden = chatContactsHidden(user, c);
+              const p = preview(c.lastMessageText && show(c.lastMessageText, hidden));
+              const title = show(c.title, hidden);
               return (
                 <li key={c.id}>
                   <Link href={href({ c: c.id })} className={cn("flex items-center gap-3 rounded-xl px-2.5 py-2", active ? "text-white" : "hover:bg-[var(--tg-list-hover)]")} style={active ? { background: "var(--tg-selected)" } : undefined}>
-                    <ChatAvatar id={c.id} title={c.title} url={c.avatarUrl} channel={c.channel} size={54} ring={active} />
+                    <ChatAvatar id={c.id} title={title} url={c.avatarUrl} channel={c.channel} size={54} ring={active} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
-                        <span className="flex-1 truncate text-[15px] font-semibold">{c.title}</span>
+                        <span className="flex-1 truncate text-[15px] font-semibold">{title}</span>
                         <span className={cn("flex shrink-0 items-center gap-0.5 text-xs", active ? "text-white/80" : "text-muted-foreground")}>
                           {p.out && <CheckCheck className={cn("size-4", !active && "text-[var(--tg-accent)]")} />}
                           {when(c.lastMessageAt)}
@@ -186,13 +193,13 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                 <Link href={href({ c: null })} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted lg:hidden" aria-label={t("common.back")}>
                   <ArrowLeft className="size-5" />
                 </Link>
-                <ChatAvatar id={selected.id} title={selected.title} url={selected.avatarUrl} channel={selected.channel} size={42} />
+                <ChatAvatar id={selected.id} title={show(selected.title, hide)} url={selected.avatarUrl} channel={selected.channel} size={42} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[16px] font-semibold">{selected.lead?.name ?? selected.title}</div>
+                  <div className="truncate text-[16px] font-semibold">{show(selected.lead?.name ?? selected.title, hide)}</div>
                   <div className="truncate text-[13px] text-muted-foreground">
                     {[
-                      selected.username ? `@${selected.username}` : null,
-                      selected.lead?.phone,
+                      selected.username && !hide ? `@${selected.username}` : null,
+                      hide ? t("leads.phoneHidden") : selected.lead?.phone,
                       selected.account ? t("chats.viaAccount", { name: selected.account.user.name }) : selected.lead?.manager?.name,
                     ]
                       .filter(Boolean)
@@ -209,8 +216,8 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                   </>
                 )}
               </header>
-              <ChatMessages conversationId={selected.id} unread={readOnly ? 0 : selected.unreadCount} messages={[...selected.messages].reverse().map(toMessageView)} canSaveDocs={!!selected.lead && !readOnly} />
-              <ChatComposer conversationId={selected.id} readOnly={readOnly} blockedReason={igClosed ? t("chats.igWindow") : null} templates={templates} clientName={selected.lead?.name ?? selected.title} />
+              <ChatMessages conversationId={selected.id} unread={readOnly ? 0 : selected.unreadCount} messages={[...selected.messages].reverse().map((m) => toMessageView(m, hide))} canSaveDocs={!!selected.lead && !readOnly} />
+              <ChatComposer conversationId={selected.id} readOnly={readOnly} blockedReason={igClosed ? t("chats.igWindow") : null} templates={templates} clientName={show(selected.lead?.name ?? selected.title, hide)} />
             </>
           ) : (
             <div className="tg-chat-bg flex flex-1 items-center justify-center">

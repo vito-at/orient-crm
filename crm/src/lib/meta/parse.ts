@@ -1,5 +1,6 @@
 import type { LeadSource, ServiceType } from "@prisma/client";
 import type { NewLeadInput } from "@/lib/leads/service";
+import { maskContacts } from "@/lib/phone";
 
 /** Лид в формате Graph API (GET /{form_id}/leads или GET /{leadgen_id}) */
 export interface MetaLead {
@@ -62,6 +63,12 @@ export function isPhoneQuestion(searchKey: string): boolean {
 export function looksLikePhone(v: string): boolean {
   const digits = v.replace(/\D/g, "").length;
   return digits >= 9 && digits <= 15 && !/[a-zа-яё]{2,}/i.test(v);
+}
+
+/** Ответ формы в карточке невзятого лида: на вопрос о номере — заглушка, в остальных ответах номера скрыты */
+export function answerForUntaken<T extends { key: string; label?: string; value: string }>(a: T, hiddenText: string): T {
+  const contact = isPhoneQuestion(norm(`${a.key} ${a.label ?? ""}`)) && /\d{3}|@/.test(a.value);
+  return { ...a, value: contact ? hiddenText : maskContacts(String(a.value)) };
 }
 
 /** Телефон из сохранённых ответов формы — для лидов, где номер был в своём вопросе, а не в стандартном поле Meta */

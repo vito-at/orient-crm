@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Currency, ServiceType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getLeadForUser } from "@/lib/access";
+import { contactsHidden } from "@/lib/leads/contacts";
 import { runAction } from "@/lib/actions";
 import { formatMoney, formatNumber, parseInputDate } from "@/lib/format";
 import { requireUser, AccessError } from "@/lib/session";
@@ -101,6 +102,8 @@ export async function createDealAction(leadId: string, input: DealInput, wonStat
   return runAction(async () => {
     const user = await requireUser();
     const lead = await getLeadForUser(user, leadId);
+    // сделка без «Продано» лид не берёт — по невзятому лиду её добавить нельзя
+    if (!wonStatusId && contactsHidden(user, lead)) throw new ValidationError("err.takeFirst");
     const service = input.service && SERVICE_TYPES.includes(input.service) ? input.service : null;
     // тип услуги лида берём из продукта сделки, если он ещё не указан, — по нему считается прибыль по продуктам
     const serviceType = lead.serviceType ?? service;

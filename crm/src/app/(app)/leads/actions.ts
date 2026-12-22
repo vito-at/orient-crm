@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { mergeProfile, ProfileError, readProfile } from "@/lib/leads/profile";
 import { confirmVisaDeals } from "@/lib/deal-costs";
 import { getLeadForUser } from "@/lib/access";
+import { contactsHidden } from "@/lib/leads/contacts";
 import { runAction } from "@/lib/actions";
 import { MANUAL_SOURCES, SERVICE_LABELS } from "@/lib/constants";
 import { parseInputDate, parseInputDateTime } from "@/lib/format";
@@ -99,7 +100,8 @@ export async function createLeadAction(formData: FormData) {
 export async function updateLeadAction(leadId: string, formData: FormData) {
   return runAction(async () => {
     const user = await requireUser();
-    await getLeadForUser(user, leadId);
+    // карточку невзятого лида менеджер не правит: номера он не видит и стёр бы его, сохранив форму
+    if (contactsHidden(user, await getLeadForUser(user, leadId))) throw new ValidationError("err.takeFirst");
     const name = str(formData.get("name"));
     if (!name) throw new ValidationError("err.name");
     // полей дат поездки в форме больше нет — уже сохранённые даты не трогаем
@@ -164,6 +166,7 @@ export async function takeLeadAction(leadId: string) {
     await getLeadForUser(user, leadId);
     await takeLead(leadId, user);
     revalidateLeads(leadId);
+    revalidatePath("/chats");
   });
 }
 
@@ -174,9 +177,11 @@ export async function assignManagerAction(leadIds: string[], managerId: string |
       // менеджер может назначить только себя на свои/нераспределённые лиды
       if (managerId !== user.id) throw new AccessError("err.onlyAdminAssign");
       for (const id of leadIds) {
-        const lead = await getLeadForUser(user, id);
-        if (lead.managerId && lead.managerId !== user.id) throw new AccessError();
+        await getLeadForUser(user, id);
+        await takeLead(id, user);
       }
+      revalidateLeads(leadIds.length === 1 ? leadIds[0] : undefined);
+      return leadIds.length;
     }
     const n = await assignManager(leadIds, managerId, user.id);
     revalidateLeads(leadIds.length === 1 ? leadIds[0] : undefined);
@@ -268,6 +273,7 @@ export async function saveLeadProfileAction(leadId: string, input: Record<string
   return runAction(async () => {
     const user = await requireUser();
     const lead = await getLeadForUser(user, leadId);
+    if (contactsHidden(user, lead)) throw new ValidationError("err.takeFirst");
     const questions = await prisma.leadQuestion.findMany({ where: { isActive: true }, orderBy: { order: "asc" } });
     let merged;
     try {

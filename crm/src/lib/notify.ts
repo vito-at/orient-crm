@@ -4,6 +4,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { maskContacts } from "@/lib/phone";
 
 export type NotificationType = "lead" | "task" | "cost" | "trip" | "chat" | "pool" | "ai" | "visa" | "visaNew" | "visaFix" | "visaMsg" | "visaStuck" | "visaFetch" | "visaCancelled";
 
@@ -41,13 +42,13 @@ export async function poolRecipients(): Promise<string[]> {
 /** Новый лид попал в общий список (ручное распределение) — уведомление всем, кто может его взять */
 export async function notifyPoolLead(lead: { id: string; name: string }) {
   const users = await poolRecipients();
-  await notify(users.map((userId) => ({ userId, type: "pool" as const, key: `pool:${lead.id}`, link: `/leads/${lead.id}`, data: { name: lead.name } })));
+  await notify(users.map((userId) => ({ userId, type: "pool" as const, key: `pool:${lead.id}`, link: `/leads/${lead.id}`, data: { name: maskContacts(lead.name) } })));
 }
 
 /** Новый лид у менеджера (автораспределение, назначение администратором) */
 export async function notifyLeadAssigned(lead: { id: string; name: string; managerId: string | null }, actorId?: string | null) {
   if (!lead.managerId || lead.managerId === actorId) return;
-  await notify([{ userId: lead.managerId, type: "lead", key: `lead:${lead.id}:${lead.managerId}`, link: `/leads/${lead.id}`, data: { name: lead.name } }]);
+  await notify([{ userId: lead.managerId, type: "lead", key: `lead:${lead.id}:${lead.managerId}`, link: `/leads/${lead.id}`, data: { name: maskContacts(lead.name) } }]);
 }
 
 /** Сделку закрыл менеджер — администраторам: указать себестоимость */

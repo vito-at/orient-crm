@@ -11,6 +11,7 @@ import { UpcomingCallbacks } from "@/components/callbacks/upcoming-callbacks";
 import { loadCallbacks } from "@/lib/callbacks-data";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/access";
+import { leadContacts } from "@/lib/leads/contacts";
 import { SOURCES } from "@/lib/constants";
 import { leadSourceLabel, sourceLabel, statusName } from "@/i18n/labels";
 import { getI18n } from "@/i18n/server";
@@ -27,7 +28,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const { t } = await getI18n();
   const page = Math.max(1, Number(sp(params, "page")) || 1);
   const view = leadsView(params);
-  const base = [leadScope(user), buildLeadWhere(params)];
+  const base = [leadScope(user), buildLeadWhere(params, user)];
   const where = { AND: [...base, viewWhere(params, view)] };
   const searching = view === "active" && !!(sp(params, "q")?.trim() || sp(params, "status"));
 
@@ -54,15 +55,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   const rows: LeadRow[] = leads.map((l) => {
     const overdue = isOverdueNew(l, settings.unprocessedAlertMin, now);
+    const c = leadContacts(user, l);
     return {
       id: l.id,
-      name: l.name,
-      phone: l.phone ?? l.phoneRaw,
+      name: c.name,
+      phone: c.phone,
+      phoneHidden: c.hidden,
+      canTake: isAdmin ? !l.managerId : c.hidden,
       createdAt: l.createdAt.toISOString(),
       source: leadSourceLabel(t, l),
       status: { name: statusName(t, l.status.name), color: l.status.color, kind: l.status.kind },
       manager: l.manager?.name ?? null,
-      managerId: l.managerId,
       campaign: l.campaignName,
       destination: l.destination,
       isRepeat: l.isRepeat,

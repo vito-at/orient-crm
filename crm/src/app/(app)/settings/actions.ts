@@ -117,7 +117,7 @@ export async function refreshRateAction() {
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 
-export async function saveStatusAction(input: { id?: string; name: string; color: string; kind: StatusKind; inFunnel?: boolean; toPool?: boolean }) {
+export async function saveStatusAction(input: { id?: string; name: string; color: string; kind: StatusKind; inFunnel?: boolean }) {
   return runAction(async () => {
     await requireAdmin();
     const name = input.name.trim();
@@ -135,8 +135,6 @@ export async function saveStatusAction(input: { id?: string; name: string; color
           color: input.color,
           kind,
           ...(typeof input.inFunnel === "boolean" ? { inFunnel: input.inFunnel } : {}),
-          // общий список — только для промежуточных статусов («Не дозвонились»), не для новых, продаж, отказов и «Перезвонить»
-          ...(typeof input.toPool === "boolean" ? { toPool: input.toPool && (kind === "OTHER" || kind === "IN_PROGRESS") } : {}),
         },
       });
     } else {
@@ -271,7 +269,7 @@ async function releaseUserWork(userId: string, adminId: string) {
     const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
     const leads = await tx.lead.findMany({ where: { managerId: userId, status: { kind: { notIn: ["WON", "LOST"] } } }, select: { id: true } });
     if (leads.length) {
-      await tx.lead.updateMany({ where: { id: { in: leads.map((l) => l.id) } }, data: { managerId: null, assignedAt: null, hiddenFromManagers: false } });
+      await tx.lead.updateMany({ where: { id: { in: leads.map((l) => l.id) } }, data: { managerId: null, assignedAt: null, takenAt: null, hiddenFromManagers: false } });
       await tx.leadHistory.createMany({ data: leads.map((l) => ({ leadId: l.id, userId: adminId, field: "manager", oldValue: user?.name ?? null, newValue: "общий список" })) });
     }
     await tx.task.updateMany({ where: { assigneeId: userId, doneAt: null }, data: { assigneeId: adminId } });

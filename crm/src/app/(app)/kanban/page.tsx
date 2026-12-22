@@ -5,6 +5,7 @@ import { KanbanBoard, type KanbanCard } from "@/components/kanban/kanban-board";
 import { KanbanFilters } from "@/components/kanban/kanban-filters";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/access";
+import { leadContacts, leadSearch } from "@/lib/leads/contacts";
 import { leadSourceLabel, reasonName, statusName } from "@/i18n/labels";
 import { getI18n } from "@/i18n/server";
 import { toNum } from "@/lib/money";
@@ -27,7 +28,7 @@ export default async function KanbanPage({ searchParams }: { searchParams: Promi
   if (manager === "none") filters.push({ managerId: null });
   else if (manager) filters.push({ managerId: manager });
   const q = sp(params, "q");
-  if (q) filters.push({ OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q.replace(/\D/g, "") || q } }] });
+  if (q) filters.push(leadSearch(user, q));
 
   // закрытые (продано/отказ) показываем только за последние 30 дней, чтобы доска не разрасталась
   const closedSince = new Date(Date.now() - CLOSED_DAYS * 24 * 60 * 60 * 1000);
@@ -47,11 +48,14 @@ export default async function KanbanPage({ searchParams }: { searchParams: Promi
   );
 
   const cards: KanbanCard[] = columns.flatMap(({ leads }) =>
-    leads.map((l) => ({
+    leads.map((l) => {
+      const c = leadContacts(user, l);
+      return {
       id: l.id,
       statusId: l.statusId,
-      name: l.name,
-      phone: l.phone ?? l.phoneRaw,
+      name: c.name,
+      phone: c.phone,
+      phoneHidden: c.hidden,
       manager: l.manager?.name ?? null,
       destination: l.destination,
       createdAt: l.createdAt.toISOString(),
@@ -60,7 +64,8 @@ export default async function KanbanPage({ searchParams }: { searchParams: Promi
       source: leadSourceLabel(t, l),
       callbackAt: l.status.kind === "CALLBACK" && l.callbackAt ? l.callbackAt.toISOString() : null,
       overdueMin: isOverdueNew(l, settings.unprocessedAlertMin, now) ? Math.round((now.getTime() - l.createdAt.getTime()) / 60000) : null,
-    })),
+      };
+    }),
   );
 
   return (

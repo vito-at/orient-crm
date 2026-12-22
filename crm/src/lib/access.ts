@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { CurrentUser } from "./session";
 import { prisma } from "./db";
 import { AccessError } from "./session";
+import { takenBy } from "./leads/contacts";
 
 /** Фильтр видимости лидов: менеджер видит свои и нераспределённые (кроме созданных администратором). */
 export function leadScope(user: CurrentUser): Prisma.LeadWhereInput {
@@ -12,10 +13,10 @@ export function leadScope(user: CurrentUser): Prisma.LeadWhereInput {
   return { OR: [{ managerId: user.id }, { managerId: null, hiddenFromManagers: false }] };
 }
 
-/** Клиенты менеджера — те, у кого есть его лиды или его продажи (лид могли потом передать другому). */
+/** Клиенты менеджера — те, у кого есть взятые им лиды или его продажи (лид могли потом передать другому). */
 export function clientScope(user: CurrentUser): Prisma.ClientWhereInput {
   if (user.role === "ADMIN") return {};
-  return { OR: [{ leads: { some: { managerId: user.id } } }, { deals: { some: { managerId: user.id } } }] };
+  return { OR: [{ leads: { some: takenBy(user.id) } }, { deals: { some: { managerId: user.id } } }] };
 }
 
 /** Фильтр для отчётов: менеджер видит только свои данные. */

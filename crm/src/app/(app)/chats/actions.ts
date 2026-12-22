@@ -12,7 +12,7 @@ import { GraphError } from "@/lib/meta/graph";
 
 async function getConversation(conversationId: string) {
   const user = await requireUser();
-  const conv = await prisma.conversation.findFirst({ where: { id: conversationId, ...conversationScope(user) }, include: { lead: { select: { id: true, managerId: true, status: { select: { kind: true } } } }, account: { select: { userId: true } } } });
+  const conv = await prisma.conversation.findFirst({ where: { id: conversationId, ...conversationScope(user) }, include: { lead: { select: { id: true, managerId: true, takenAt: true, status: { select: { kind: true } } } }, account: { select: { userId: true } } } });
   if (!conv) throw new AccessError("err.chatNotFound");
   return { user, conv };
 }
@@ -31,7 +31,7 @@ export async function sendChatMessageAction(conversationId: string, text: string
       throw e;
     }
     const lead = conv.lead;
-    if (lead && user.role === "MANAGER" && (!lead.managerId || (lead.managerId === user.id && lead.status.kind === "NEW"))) {
+    if (lead && user.role === "MANAGER" && (!lead.managerId || (lead.managerId === user.id && (!lead.takenAt || lead.status.kind === "NEW")))) {
       await takeLead(lead.id, user).catch(() => undefined);
     }
     revalidatePath("/chats");

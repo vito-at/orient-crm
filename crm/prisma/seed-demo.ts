@@ -162,6 +162,7 @@ export async function seedDemo(prisma: PrismaClient, count = 100) {
         statusId: final.id,
         managerId: manager?.id ?? null,
         assignedAt: manager ? createdAt : null,
+        takenAt: manager ? createdAt : null,
         serviceType: camp.service,
         destination: dest,
         travelFrom: r() < 0.7 ? tf : null,
