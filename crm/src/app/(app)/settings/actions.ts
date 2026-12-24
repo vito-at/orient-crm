@@ -15,6 +15,7 @@ import { ValidationError } from "@/lib/leads/service";
 import { timeToMin } from "@/lib/work-hours";
 import { distributeSoon } from "@/lib/leads/distribution";
 import { parseAmount } from "@/lib/money";
+import { DEFAULT_PAY_DAY, monthKey, monthRange } from "@/lib/salary";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const revalidateAll = () => revalidatePath("/", "layout");
@@ -242,9 +243,11 @@ export async function saveUserAction(input: { id?: string; login: string; name: 
         data: { login, name, role: input.role, isActive: input.isActive, ...(input.password ? { passwordHash: await bcrypt.hash(input.password, 10) } : {}) },
       });
       if (!input.isActive || input.role === "VISA") await releaseUserWork(input.id, admin.id);
+      // всем менеджерам зарплата 20-го (решение владельца 24.12.2026): ставший менеджером без дня выплаты — 20-го с этого месяца
+      if (input.role === "MANAGER") await prisma.user.updateMany({ where: { id: input.id, payDay: null }, data: { payDay: DEFAULT_PAY_DAY, payDaySince: monthKey(monthRange(null).ym) } });
     } else {
       if (!input.password) throw new ValidationError("err.passwordRequired");
-      await prisma.user.create({ data: { login, name, role: input.role, isActive: input.isActive, passwordHash: await bcrypt.hash(input.password, 10) } });
+      await prisma.user.create({ data: { login, name, role: input.role, isActive: input.isActive, ...(input.role === "MANAGER" ? { payDay: DEFAULT_PAY_DAY } : {}), passwordHash: await bcrypt.hash(input.password, 10) } });
     }
     revalidateAll();
   });

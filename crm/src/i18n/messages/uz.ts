@@ -1236,7 +1236,7 @@ export const uz: Messages = {
     bdBaseDays: "Oklad: {total} kundan {worked} kun",
     payDay: "Maosh to‘lanadigan kun",
     payDayEnd: "oy oxiri",
-    payDayHint: "To‘lov kuni barcha oylar uchun. Bo‘sh — maosh oy oxirida, kalendar oyi bo‘yicha hisoblanadi. Masalan, 20: noyabr maoshi — 21-oktabrdan 20-noyabrgacha bo‘lgan sotuvlar uchun. Avval maosh oy oxirida bo‘lgan bo‘lsa, yangi kun shu oydan amal qiladi (oy 1-sanadan boshlanadi), o‘tgan oylar qayta hisoblanmaydi.",
+    payDayHint: "Bo‘sh — maosh oy oxirida, kalendar oyi bo‘yicha hisoblanadi. Masalan, 20: noyabr maoshi — 21-oktabrdan 20-noyabrgacha bo‘lgan sotuvlar uchun. Avval maosh oy oxirida bo‘lgan bo‘lsa, yangi kun shu oydan amal qiladi (oy 1-sanadan boshlanadi), o‘tgan oylar qayta hisoblanmaydi.",
     period: "davr {from} – {to}",
     sales: "Sotuvlar",
     termsAlways: "Hozir boshlang‘ich shartlar amal qiladi",
