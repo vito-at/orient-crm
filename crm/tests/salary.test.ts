@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcPayout, flightShare, flightShares, inProfitPool, monthRange, payPeriod, shiftMonth, soloFlight } from "@/lib/salary";
+import { payDayIn, payDayUpdate, calcPayout, flightShare, flightShares, inProfitPool, monthRange, payPeriod, shiftMonth, soloFlight } from "@/lib/salary";
 
 const fact = { leads: 40, sales: 12, profitUsd: 5000, profitSalary: 60_000_000, revenueUsd: 20_000, revenueSalary: 240_000_000, flightProfitSalary: 0, flightCommission: 0 };
 
@@ -125,5 +125,30 @@ describe("авиабилеты и туры с 22.12.2026 — весь проце
     expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(true);
     expect(soloFlight({ serviceType: "TOUR", paidAt: new Date("2026-12-21T08:00:00Z") })).toBe(false);
     expect(soloFlight({ serviceType: "VISA", paidAt: new Date("2026-12-25T08:00:00Z") })).toBe(false);
+  });
+});
+
+describe("переход на выплату 20-го с декабря 2026", () => {
+  it("месяцы до перехода — календарные, первый месяц — с 1-го по 20-е, дальше — с 21-го по 20-е; ни дня дважды и ни дня мимо", () => {
+    const nov = payPeriod("2026-11", 20, "2026-12");
+    const dec = payPeriod("2026-12", 20, "2026-12");
+    const jan = payPeriod("2027-01", 20, "2026-12");
+    expect(nov).toEqual({ from: monthRange("2026-11").from, to: monthRange("2026-11").to });
+    expect(dec.from).toEqual(nov.to); // 01.12 00:00 по Ташкенту
+    expect(dec.to.toISOString()).toBe("2026-12-20T19:00:00.000Z"); // до 21.12
+    expect(jan.from).toEqual(dec.to);
+    expect(jan.to.toISOString()).toBe("2027-01-20T19:00:00.000Z");
+    // без даты перехода (Сабина) — как раньше
+    expect(payPeriod("2026-12", 20, null).from.toISOString()).toBe("2026-11-20T19:00:00.000Z");
+    expect(payDayIn("2026-11", 20, "2026-12")).toBeNull();
+    expect(payDayIn("2026-12", 20, "2026-12")).toBe(20);
+  });
+
+  it("правка дня выплаты в «Планах»: переход с конца месяца — с редактируемого месяца, без изменений — ничего", () => {
+    expect(payDayUpdate("2027-02", null, null, 20)).toEqual({ payDay: 20, since: "2027-02" });
+    expect(payDayUpdate("2026-11", 20, "2026-12", null)).toBeNull(); // ноябрь показан как «конец месяца» — сохранение ничего не меняет
+    expect(payDayUpdate("2027-01", 20, "2026-12", 20)).toBeNull();
+    expect(payDayUpdate("2027-01", 20, "2026-12", 25)).toEqual({ payDay: 25, since: "2026-12" });
+    expect(payDayUpdate("2027-01", 20, "2026-12", null)).toEqual({ payDay: null, since: null });
   });
 });
