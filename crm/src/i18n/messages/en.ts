@@ -1236,7 +1236,7 @@ export const en: Messages = {
     bdBaseDays: "Base pay for {worked} of {total} days",
     payDay: "Payday",
     payDayEnd: "end of month",
-    payDayHint: "The payday applies to all months. Empty — paid at the end of the month, calculated for the calendar month. E.g. 20: November pay covers sales from 21 October to 20 November.",
+    payDayHint: "Empty — paid at the end of the month, calculated for the calendar month. E.g. 20: November pay covers sales from 21 October to 20 November. If pay was at the end of the month before, the new day applies from this month (it starts on the 1st); past months are not recalculated.",
     period: "period {from} – {to}",
     sales: "Sales",
     termsAlways: "Initial terms apply now",

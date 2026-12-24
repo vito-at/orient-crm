@@ -57,16 +57,41 @@ export function monthRange(ym: string | null | undefined, now = new Date()): Mon
 
 export const PAY_DAY_MAX = 28;
 
+/** День выплаты зарплаты для новых менеджеров: всем 20-го (решение владельца 24.12.2026) */
+export const DEFAULT_PAY_DAY = 20;
+
 /**
  * Период зарплаты за месяц ym при выплате payDay-го числа: со дня после выплаты в прошлом месяце по день выплаты
  * включительно (по Ташкенту). Нет дня выплаты — календарный месяц.
+ * since («2027-01») — с какого месяца действует день выплаты (переход с выплаты в конце месяца): месяцы раньше — календарные,
+ * первый месяц — с 1-го числа по день выплаты (продажи прошлого месяца уже вошли в его зарплату и второй раз не считаются).
  */
-export function payPeriod(ym: string, payDay: number | null | undefined): { from: Date; to: Date } {
+export function payPeriod(ym: string, payDay: number | null | undefined, since?: string | null): { from: Date; to: Date } {
   const month = monthRange(ym);
-  if (!payDay || payDay < 1 || payDay > PAY_DAY_MAX) return { from: month.from, to: month.to };
+  if (!payDay || payDay < 1 || payDay > PAY_DAY_MAX || (since && month.ym < since)) return { from: month.from, to: month.to };
   const day = String(payDay).padStart(2, "0");
   const after = (s: string) => new Date(parseInputDate(s)!.getTime() + 86_400_000);
-  return { from: after(`${shiftMonth(month.ym, -1)}-${day}`), to: after(`${month.ym}-${day}`) };
+  const from = after(`${shiftMonth(month.ym, -1)}-${day}`);
+  return { from: since && month.ym === since && from < month.from ? month.from : from, to: after(`${month.ym}-${day}`) };
+}
+
+/**
+ * Что записать сотруднику, когда в месяце ym указали день выплаты value (null — конец месяца); null — ничего не менять.
+ * С конца месяца на число — с этого месяца (since = ym): прошлые месяцы остаются календарными и не пересчитываются.
+ * Смена числа на другое число — с прежней даты начала; на «конец месяца» — для всех месяцев, как раньше.
+ */
+export function payDayUpdate(ym: string, payDay: number | null, since: string | null, value: number | null): { payDay: number | null; since: string | null } | null {
+  if (value === payDayIn(ym, payDay, since)) return null;
+  if (value === null) return { payDay: null, since: null };
+  if (payDay === null) return { payDay: value, since: ym };
+  // месяц до перехода: перенести начало на этот месяц
+  if (since && ym < since) return { payDay: value, since: ym };
+  return { payDay: value, since };
+}
+
+/** День выплаты, действующий в месяце ym: до payDaySince — конец месяца (null) */
+export function payDayIn(ym: string, payDay: number | null | undefined, since: string | null | undefined): number | null {
+  return payDay && !(since && ym < since) ? payDay : null;
 }
 
 /** Ключ месяца для колонки @db.Date: первое число по UTC (Prisma сохраняет дату по UTC) */
@@ -416,7 +441,8 @@ export async function loadManagerMonths(range: MonthRange, managerId: string | n
   const workers = new Map([...workersAll].map(([day, ids]) => [day, new Set([...ids].filter((id) => !(leftDay.get(id) && day >= leftDay.get(id)!)))]));
   const poolPct = toNum(settings.flightPoolPct);
   const rows = users.map((u) => {
-    const full = payPeriod(range.ym, u.payDay);
+    const paySince = u.payDaySince ? u.payDaySince.toISOString().slice(0, 7) : null;
+    const full = payPeriod(range.ym, u.payDay, paySince);
     // уволен — период заканчивается последним рабочим днём (включительно); после него — пустой
     const leftEnd = u.leftAt ? new Date(parseInputDate(u.leftAt.toISOString().slice(0, 10))!.getTime() + 86_400_000) : null;
     const period = leftEnd && leftEnd < full.to ? { from: full.from, to: leftEnd > full.from ? leftEnd : full.from } : full;
@@ -564,7 +590,7 @@ export async function loadManagerMonths(range: MonthRange, managerId: string | n
       ...pay,
       tracked,
       countedFrom: tracked && dealsFrom > period.from ? dealsFrom.toISOString() : null,
-      payDay: u.payDay,
+      payDay: payDayIn(range.ym, u.payDay, paySince),
       leftAt: u.leftAt ? u.leftAt.toISOString().slice(0, 10) : null,
       baseDays,
       period: { from: period.from.toISOString(), to: period.to.toISOString() },

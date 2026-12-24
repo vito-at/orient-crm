@@ -9,7 +9,7 @@ import { ValidationError } from "@/lib/leads/service";
 import { SERVICE_LABELS, SERVICE_TYPES, VISA_COUNTRIES } from "@/lib/constants";
 import { toNum, parseAmount } from "@/lib/money";
 import { confirmVisaDeals } from "@/lib/deal-costs";
-import { PAY_DAY_MAX, monthKey, monthRange } from "@/lib/salary";
+import { PAY_DAY_MAX, monthKey, monthRange, payDayUpdate } from "@/lib/salary";
 import { parseInputDate } from "@/lib/format";
 
 export interface CellDeal {
@@ -134,9 +134,11 @@ export async function savePlanAction(input: {
       toNum(current.pct) === pct &&
       toNum(current.bonusPct) === bonus &&
       current.commissionFrom === terms.commissionFrom;
+    const worker = await prisma.user.findUniqueOrThrow({ where: { id: input.userId }, select: { payDay: true, payDaySince: true } });
+    const pay = payDayUpdate(range.ym, worker.payDay, worker.payDaySince ? worker.payDaySince.toISOString().slice(0, 7) : null, payDay);
     await prisma.$transaction([
-      // день выплаты — у сотрудника, действует на все месяцы
-      prisma.user.update({ where: { id: input.userId }, data: { payDay, ...(input.leftAt !== undefined ? { leftAt } : {}) } }),
+      // день выплаты — у сотрудника; переход с конца месяца на число действует с редактируемого месяца, прошлые не меняются
+      prisma.user.update({ where: { id: input.userId }, data: { ...(pay ? { payDay: pay.payDay, payDaySince: pay.since ? monthKey(pay.since) : null } : {}), ...(input.leftAt !== undefined ? { leftAt } : {}) } }),
       prisma.managerPlan.upsert({
         where: { userId_month: { userId: input.userId, month: monthKey(range.ym) } },
         update: { leads: leads === null ? null : Math.round(leads), sales: sales === null ? null : Math.round(sales), profit },
