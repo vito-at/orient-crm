@@ -101,3 +101,17 @@ describe("фиксированная оплата за продажи", () => {
     expect(calcPayout(terms, { leads: null, sales: null, profit: null }, fact).commission).toBe(30);
   });
 });
+
+describe("фиксированная оплата: виза в Саудовскую Аравию — 2 $ за заявление с 29.12.2026", () => {
+  const sa = { id: "sb_sa", serviceType: "VISA" as const, country: "Саудовская Аравия", amount: 2, currency: "USD" as const, fromDate: "2026-12-29" };
+  it("за каждое заявление, на любом языке; до 29.12 — нет", () => {
+    for (const product of ["Виза: Саудовская Аравия, 3 заявл.", "Viza ko‘magi: Saudiya Arabistoni", "Visa support: Saudi Arabia"]) {
+      // 29.12 по Ташкенту начинается 28.12 в 19:00 UTC
+      const d = { serviceType: "VISA" as const, product, paidAt: at("2026-12-28T19:30:00Z"), quantity: 3 };
+      expect(dealRule(d, [])).toBeNull();
+      expect(bonusForDeal(d, [sa])).toEqual({ amount: 6, currency: "USD" });
+      expect(bonusForDeal({ ...d, paidAt: at("2026-12-28T18:30:00Z") }, [sa])).toBeNull();
+    }
+  });
+});
+
